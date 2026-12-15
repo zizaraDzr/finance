@@ -99,7 +99,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useFinanceStore } from '@/stores/finance'
-import { isValidDate, parseMonthKey } from '@/utils/date'
+import { parseMonthKey } from '@/utils/date'
 import type { ChartArea, ChartHintPlacement } from '@/utils/chart'
 import { estimateHintWidth, fitHintInArea } from '@/utils/chart'
 import { formatMoney, formatMonthTitle } from '@/utils/formatters'
@@ -157,16 +157,7 @@ const barGapRatio = 0.38
 const currentYear = computed(() => parseMonthKey(store.currentMonthKey).year)
 const currentMonthNumber = computed(() => parseMonthKey(store.currentMonthKey).month)
 const monthlyExpenses = computed<MonthlyExpense[]>(() => {
-  const amounts = Array.from({ length: 12 }, () => 0)
-
-  store.activeOperations.forEach((operation) => {
-    const date = new Date(operation.date)
-
-    if (operation.type === 1 && isValidDate(date) && date.getFullYear() === props.selectedYear) {
-      const monthIndex = date.getMonth()
-      amounts[monthIndex] = (amounts[monthIndex] || 0) + operation.sum
-    }
-  })
+  const amounts = store.getMonthlyExpenseTotals(props.selectedYear)
 
   return amounts.map((amount, index) => ({
     amount,

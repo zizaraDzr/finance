@@ -183,7 +183,7 @@ import { useLoadMore } from '@/composables/useLoadMore'
 import { useFinanceStore } from '@/stores/finance'
 import type { ExpensePeriod, Operation } from '@/types'
 import { toggleSetMember } from '@/utils/collections'
-import { createMonthKey, getMonthKey, isValidDate, parseMonthKey, shiftMonthKey } from '@/utils/date'
+import { createMonthKey, parseMonthKey, shiftMonthKey } from '@/utils/date'
 import {
   formatMoney,
   formatMonthTitle,
@@ -267,19 +267,9 @@ const nextPeriodLabel = computed(() =>
 )
 
 const expenseOperations = computed(() =>
-  store.activeOperations.filter(operation => {
-    const date = new Date(operation.date)
-
-    if (operation.type !== 1 || !isValidDate(date)) {
-      return false
-    }
-
-    if (analyticsPeriod.value === 'year') {
-      return date.getFullYear() === selectedYear.value
-    }
-
-    return getMonthKey(date) === selectedMonthKey.value
-  }),
+  analyticsPeriod.value === 'year'
+    ? store.getExpenseOperationsInYear(selectedYear.value)
+    : store.getExpenseOperationsInMonth(selectedMonthKey.value),
 )
 const totalExpense = computed(() => expenseOperations.value.reduce((sum, operation) => sum + operation.sum, 0))
 const averageExpense = computed(() => {

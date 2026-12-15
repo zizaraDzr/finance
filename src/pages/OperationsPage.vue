@@ -108,10 +108,10 @@ import PeriodSwitch from '@/components/PeriodSwitch.vue'
 import { useLoadMore } from '@/composables/useLoadMore'
 import { useFinanceStore } from '@/stores/finance'
 import type { Operation, OperationTypeFilter, OperationsPeriod } from '@/types'
-import { getMonthKey, isValidDate, parseMonthKey, shiftMonthKey } from '@/utils/date'
+import { getMonthKey, parseMonthKey, shiftMonthKey } from '@/utils/date'
 import { waitForMinimumDuration } from '@/utils/delay'
 import { formatMonthTitle, formatOperationsCount } from '@/utils/formatters'
-import { buildOperationPeriodGroups, sortOperationsByDateDesc } from '@/utils/operations'
+import { buildOperationPeriodGroups } from '@/utils/operations'
 import { readMonthQuery, readOperationsPeriod, readOperationType } from '@/utils/routeQuery'
 
 const store = useFinanceStore()
@@ -140,19 +140,10 @@ const hasNextScope = computed(() =>
 const scopeTitle = computed(() =>
   isYearlyScope.value ? String(selectedYear.value) : formatMonthTitle(selectedMonthKey.value),
 )
-const sortedOperations = computed(() => sortOperationsByDateDesc(store.activeOperations))
 const scopedOperations = computed(() =>
-  sortedOperations.value.filter(operation => {
-    const date = new Date(operation.date)
-
-    if (!isValidDate(date)) {
-      return false
-    }
-
-    return isYearlyScope.value
-      ? date.getFullYear() === selectedYear.value
-      : getMonthKey(date) === selectedMonthKey.value
-  }),
+  isYearlyScope.value
+    ? store.getActiveOperationsInYear(selectedYear.value)
+    : store.getActiveOperationsInMonth(selectedMonthKey.value),
 )
 const filteredOperations = computed(() => {
   const numericType = getOperationNumericType(operationType.value)

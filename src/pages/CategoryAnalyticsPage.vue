@@ -145,7 +145,6 @@ import { useFinanceStore } from '@/stores/finance'
 import type { AnalyticsGranularity } from '@/types'
 import { buildCategorySeries, summarizeAmounts } from '@/utils/analytics'
 import type { CategorySeries } from '@/utils/analytics'
-import { isValidDate } from '@/utils/date'
 import {
   formatChangeHint,
   formatMoney,
@@ -174,11 +173,7 @@ const names = {
   getSubcategory: store.getSubcategory,
 }
 
-const expenseOperations = computed(() =>
-  store.activeOperations.filter(
-    operation => operation.type === 1 && isValidDate(new Date(operation.date)),
-  ),
-)
+const expenseOperations = computed(() => store.validExpenseOperations)
 const categoryOptions = computed(() =>
   buildCategoryBreakdown(
     expenseOperations.value.filter(operation => isCategoryVisible(operation.categoryID)),

@@ -191,7 +191,7 @@ import OperationListItem from '@/components/OperationListItem.vue'
 import { requestAppUpdate } from '@/services/appUpdate'
 import { syncFinanceData } from '@/services/financeSync'
 import { useFinanceStore } from '@/stores/finance'
-import { getMonthKey, shiftMonthKey } from '@/utils/date'
+import { shiftMonthKey } from '@/utils/date'
 import {
   formatDate,
   formatMoney,
@@ -199,7 +199,7 @@ import {
   formatOperationsCount,
   formatPercent,
 } from '@/utils/formatters'
-import { buildCategoryBreakdown, sortOperationsByDateDesc } from '@/utils/operations'
+import { buildCategoryBreakdown } from '@/utils/operations'
 import { readMonthQuery } from '@/utils/routeQuery'
 
 const store = useFinanceStore()
@@ -254,23 +254,10 @@ const heroMeterLabel = computed(() => {
 })
 
 const recentOperations = computed(() =>
-  sortOperationsByDateDesc(
-    store.activeOperations.filter(
-      operation => getMonthKey(new Date(operation.date)) === selectedMonthKey.value,
-    ),
-  ).slice(0, 5),
+  store.getActiveOperationsInMonth(selectedMonthKey.value).slice(0, 5),
 )
 
-const monthExpenses = computed(() =>
-  store.activeOperations.filter(operation => {
-    if (operation.type !== 1) {
-      return false
-    }
-
-    const date = new Date(operation.date)
-    return !Number.isNaN(date.getTime()) && getMonthKey(date) === selectedMonthKey.value
-  }),
-)
+const monthExpenses = computed(() => store.getExpenseOperationsInMonth(selectedMonthKey.value))
 
 const topCategories = computed(() => {
   const total = monthExpenses.value.reduce((sum, operation) => sum + operation.sum, 0)

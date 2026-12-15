@@ -78,7 +78,7 @@ import { useFinanceStore } from '@/stores/finance'
 import type { ExpensePeriod } from '@/types'
 import type { ChartArea } from '@/utils/chart'
 import { placePointHints } from '@/utils/chart'
-import { getMonthKey, isValidDate, parseMonthKey, shiftMonthKey } from '@/utils/date'
+import { getMonthKey, parseMonthKey, shiftMonthKey } from '@/utils/date'
 import { formatMoney, formatMonthTitle, formatPercent } from '@/utils/formatters'
 
 type TrendPoint = {
@@ -291,36 +291,17 @@ function buildYearTrend(year: number) {
 }
 
 function getDailyExpenseTrend(month: string) {
-  const amounts = Array.from({ length: getDaysInMonth(month) }, () => 0)
-
-  store.activeOperations.forEach(operation => {
-    const date = new Date(operation.date)
-
-    if (operation.type === 1 && isValidDate(date) && getMonthKey(date) === month) {
-      const dayIndex = date.getDate() - 1
-      amounts[dayIndex] = (amounts[dayIndex] || 0) + operation.sum
-    }
-  })
-
-  return createCumulativeTrend(amounts, index => String(index + 1))
+  return createCumulativeTrend(store.getDailyExpenseTotals(month), index => String(index + 1))
 }
 
 function getMonthlyExpenseTrend(year: number) {
-  const amounts = Array.from({ length: 12 }, () => 0)
-
-  store.activeOperations.forEach(operation => {
-    const date = new Date(operation.date)
-
-    if (operation.type === 1 && isValidDate(date) && date.getFullYear() === year) {
-      const monthIndex = date.getMonth()
-      amounts[monthIndex] = (amounts[monthIndex] || 0) + operation.sum
-    }
-  })
-
-  return createCumulativeTrend(amounts, index => monthLabels[index] || String(index + 1))
+  return createCumulativeTrend(
+    store.getMonthlyExpenseTotals(year),
+    index => monthLabels[index] || String(index + 1),
+  )
 }
 
-function createCumulativeTrend(amounts: number[], getLabel: (index: number) => string) {
+function createCumulativeTrend(amounts: readonly number[], getLabel: (index: number) => string) {
   let total = 0
 
   return amounts.map((amount, index): TrendPoint => {
@@ -331,11 +312,6 @@ function createCumulativeTrend(amounts: number[], getLabel: (index: number) => s
       value: total,
     }
   })
-}
-
-function getDaysInMonth(month: string) {
-  const [year, monthIndex] = month.split('-').map(Number)
-  return new Date(year || 0, monthIndex || 1, 0).getDate()
 }
 
 function getCurrentTrendDataLength(totalLength: number) {

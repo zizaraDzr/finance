@@ -64,6 +64,10 @@ export function getOperationPeriodKey(date: Date, period: OperationsPeriod) {
   return formatDateInput(date)
 }
 
+export function getDaysInMonth(year: number, month: number) {
+  return new Date(year, month, 0).getDate()
+}
+
 export function getStartOfWeek(date: Date) {
   const start = new Date(date)
   const day = start.getDay() || 7

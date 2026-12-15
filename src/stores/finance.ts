@@ -1,6 +1,12 @@
 import { computed, ref } from 'vue'
 import type { Ref } from 'vue'
 import { defineStore } from 'pinia'
+import {
+  buildOperationsIndex,
+  createEmptyMonthSummary,
+  getDailyExpenseTotals as selectDailyExpenseTotals,
+  getMonthlyExpenseTotals as selectMonthlyExpenseTotals,
+} from '@/domain/operations/operationIndex'
 import type { Account, Category, Operation, Subcategory, Target } from '@/types'
 import {
   readFinanceSnapshot,
@@ -12,14 +18,7 @@ import { getMonthKey, shiftMonthKey } from '@/utils/date'
 import { generateGuid } from '@/utils/formatters'
 
 export type { Account, Category, Operation, Subcategory, Target }
-
-export type MonthlySummary = {
-  month: string
-  income: number
-  expense: number
-  balance: number
-  count: number
-}
+export type { MonthlySummary } from '@/domain/operations/operationIndex'
 
 export type NewOperation = Omit<Operation, 'id' | 'isDeleted'>
 export type NewCategory = Omit<Category, 'id' | 'isDeleted'>
@@ -28,20 +27,6 @@ export type NewSubcategory = Omit<Subcategory, 'id' | 'isDeleted'>
 type SoftDeletable = {
   id: string
   isDeleted: boolean
-}
-
-function emptyMonthSummary(month: string): MonthlySummary {
-  return {
-    month,
-    income: 0,
-    expense: 0,
-    balance: 0,
-    count: 0,
-  }
-}
-
-function isActiveOperation(operation: Operation) {
-  return !operation.isDeleted && operation.isActive !== false
 }
 
 export const useFinanceStore = defineStore('finance', () => {
@@ -112,11 +97,19 @@ export const useFinanceStore = defineStore('finance', () => {
     return true
   }
 
-  const activeOperations = computed(() => operations.value.filter(isActiveOperation))
+  const operationsIndex = computed(() => buildOperationsIndex(operations.value))
+  const categoryById = computed(() => new Map(categories.value.map(category => [category.id, category])))
+  const subcategoryById = computed(
+    () => new Map(subcategories.value.map(subcategory => [subcategory.id, subcategory])),
+  )
+
+  const activeOperations = computed(() => operationsIndex.value.activeOperations)
 
   const incomes = computed(() => activeOperations.value.filter(operation => operation.type === 0))
 
   const expenses = computed(() => activeOperations.value.filter(operation => operation.type === 1))
+
+  const validExpenseOperations = computed(() => operationsIndex.value.validExpenseOperations)
 
   const totalIncome = computed(() =>
     incomes.value.reduce((sum, operation) => sum + operation.sum, 0),
@@ -128,39 +121,14 @@ export const useFinanceStore = defineStore('finance', () => {
 
   const balance = computed(() => totalIncome.value - totalExpense.value)
 
-  const monthlyData = computed(() => {
-    const summaries = new Map<string, MonthlySummary>()
-
-    activeOperations.value.forEach(operation => {
-      const date = new Date(operation.date)
-
-      if (Number.isNaN(date.getTime())) {
-        return
-      }
-
-      const month = getMonthKey(date)
-      const summary = summaries.get(month) || emptyMonthSummary(month)
-
-      if (operation.type === 0) {
-        summary.income += operation.sum
-      } else if (operation.type === 1) {
-        summary.expense += operation.sum
-      }
-
-      summary.balance = summary.income - summary.expense
-      summary.count += 1
-      summaries.set(month, summary)
-    })
-
-    return Array.from(summaries.values()).sort((a, b) => a.month.localeCompare(b.month))
-  })
+  const monthlyData = computed(() => operationsIndex.value.monthlyData)
 
   const currentMonthKey = computed(() => getMonthKey(new Date()))
 
   const previousMonthKey = computed(() => shiftMonthKey(currentMonthKey.value, -1))
 
   function getMonthlySummary(month: string) {
-    return monthlyData.value.find(summary => summary.month === month) || emptyMonthSummary(month)
+    return operationsIndex.value.monthlySummaries.get(month) ?? createEmptyMonthSummary(month)
   }
 
   const currentMonthSummary = computed(() => getMonthlySummary(currentMonthKey.value))
@@ -302,7 +270,7 @@ export const useFinanceStore = defineStore('finance', () => {
       return null
     }
 
-    return categories.value.find(category => category.id === id)
+    return categoryById.value.get(id)
   }
 
   function getSubcategory(id: string | null) {
@@ -310,12 +278,38 @@ export const useFinanceStore = defineStore('finance', () => {
       return null
     }
 
-    return subcategories.value.find(subcategory => subcategory.id === id)
+    return subcategoryById.value.get(id)
   }
 
   function getCategoryName(id: string | null) {
     const category = getCategory(id)
     return category?.name || 'Без категории'
+  }
+
+  // Operations with valid dates, newest first — for journals and recent lists.
+  function getActiveOperationsInMonth(monthKey: string) {
+    return operationsIndex.value.operationsByMonth.get(monthKey) ?? []
+  }
+
+  function getActiveOperationsInYear(year: number) {
+    return operationsIndex.value.operationsByYear.get(year) ?? []
+  }
+
+  // Expenses keep journal order: breakdown ties are ordered by first appearance.
+  function getExpenseOperationsInMonth(monthKey: string) {
+    return operationsIndex.value.expenseOperationsByMonth.get(monthKey) ?? []
+  }
+
+  function getExpenseOperationsInYear(year: number) {
+    return operationsIndex.value.expenseOperationsByYear.get(year) ?? []
+  }
+
+  function getDailyExpenseTotals(monthKey: string) {
+    return selectDailyExpenseTotals(operationsIndex.value, monthKey)
+  }
+
+  function getMonthlyExpenseTotals(year: number) {
+    return selectMonthlyExpenseTotals(operationsIndex.value, year)
   }
 
   return {
@@ -326,6 +320,7 @@ export const useFinanceStore = defineStore('finance', () => {
     targets,
     lastUpdatedAt,
     activeOperations,
+    validExpenseOperations,
     incomes,
     expenses,
     totalIncome,
@@ -338,6 +333,12 @@ export const useFinanceStore = defineStore('finance', () => {
     previousMonthSummary,
     currencySymbol,
     getMonthlySummary,
+    getActiveOperationsInMonth,
+    getActiveOperationsInYear,
+    getExpenseOperationsInMonth,
+    getExpenseOperationsInYear,
+    getDailyExpenseTotals,
+    getMonthlyExpenseTotals,
     exportSnapshot,
     loadData,
     saveToIndexedDB,
