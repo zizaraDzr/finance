@@ -4,6 +4,8 @@
 
 Актуальный редизайн интерфейса и его обоснование — в [DESIGN.md](DESIGN.md).
 
+Слои приложения, индекс операций и словарь домена — в [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 This template should help get you started developing with Vue 3 in Vite.
 
 ## Recommended IDE Setup
