@@ -14,10 +14,29 @@ export function buildCategoryPickerGroups(
   operations: Operation[] = [],
 ) {
   const usageStats = getRecentCategoryUsageStats(operations, operationType)
+  const subcategoriesByCategory = new Map<string, Subcategory[]>()
+  const categoryPositionById = new Map<string, number>()
+
+  for (const category of categories) {
+    categoryPositionById.set(category.id, category.position || 0)
+  }
+
+  for (const subcategory of subcategories) {
+    if (!subcategory.isActive || subcategory.isDeleted) {
+      continue
+    }
+
+    const group = subcategoriesByCategory.get(subcategory.categoryID)
+
+    if (group) {
+      group.push(subcategory)
+    } else {
+      subcategoriesByCategory.set(subcategory.categoryID, [subcategory])
+    }
+  }
 
   return categories
     .filter(category => category.type === operationType && category.isActive && !category.isDeleted)
-    .sort((first, second) => first.position - second.position)
     .map<CategoryPickerGroup>(category => {
       const name = category.name.trim() || 'Без названия'
       const option: CategoryOption = {
@@ -27,8 +46,7 @@ export function buildCategoryPickerGroups(
         categoryID: category.id,
         subcategoryID: null,
       }
-      const childOptions = subcategories
-        .filter(subcategory => subcategory.categoryID === category.id && subcategory.isActive && !subcategory.isDeleted)
+      const childOptions = (subcategoriesByCategory.get(category.id) ?? [])
         .sort(
           (first, second) =>
             getSubcategoryUsage(usageStats, second.id) - getSubcategoryUsage(usageStats, first.id) ||
@@ -52,7 +70,7 @@ export function buildCategoryPickerGroups(
     .sort(
       (first, second) =>
         getCategoryUsage(usageStats, second.id) - getCategoryUsage(usageStats, first.id) ||
-        getCategoryPosition(categories, first.id) - getCategoryPosition(categories, second.id),
+        (categoryPositionById.get(first.id) ?? 0) - (categoryPositionById.get(second.id) ?? 0),
     )
 }
 
@@ -71,11 +89,12 @@ function getRecentCategoryUsageStats(operations: Operation[], operationType: num
   }
 
   operations
-    .filter(operation => operation.type === operationType && isValidOperationDate(operation))
+    .map(operation => ({ operation, timestamp: new Date(operation.date).getTime() }))
+    .filter(entry => entry.operation.type === operationType && !Number.isNaN(entry.timestamp))
     .slice()
-    .sort((first, second) => new Date(second.date).getTime() - new Date(first.date).getTime())
+    .sort((first, second) => second.timestamp - first.timestamp)
     .slice(0, recentOperationsLimit)
-    .forEach(operation => {
+    .forEach(({ operation }) => {
       if (operation.categoryID) {
         stats.categories.set(operation.categoryID, getCategoryUsage(stats, operation.categoryID) + 1)
       }
@@ -94,14 +113,6 @@ function getCategoryUsage(stats: CategoryUsageStats, id: string) {
 
 function getSubcategoryUsage(stats: CategoryUsageStats, id: string) {
   return stats.subcategories.get(id) || 0
-}
-
-function getCategoryPosition(categories: Category[], id: string) {
-  return categories.find(category => category.id === id)?.position || 0
-}
-
-function isValidOperationDate(operation: Operation) {
-  return !Number.isNaN(new Date(operation.date).getTime())
 }
 
 export function compareByPositionThenName(

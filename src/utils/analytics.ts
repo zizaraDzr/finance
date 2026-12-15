@@ -131,13 +131,24 @@ export function buildCategorySeries(
     buckets,
     amounts: buckets.map(bucket => bucketTotals.get(bucket) || 0),
     subcategories: Array.from(subcategories.entries())
-      .map(([key, subcategory]) => ({
-        key,
+      .map(([key, subcategory]) => {
+        const amounts = buckets.map(bucket => subcategory.amounts.get(bucket) || 0)
+
+        return {
+          key,
+          subcategoryID: subcategory.subcategoryID,
+          name: subcategory.name,
+          amounts,
+          total: sumAmounts(amounts),
+        }
+      })
+      .filter(subcategory => subcategory.total > 0)
+      .sort((first, second) => second.total - first.total)
+      .map(subcategory => ({
+        key: subcategory.key,
         subcategoryID: subcategory.subcategoryID,
         name: subcategory.name,
-        amounts: buckets.map(bucket => subcategory.amounts.get(bucket) || 0),
-      }))
-      .filter(subcategory => sumAmounts(subcategory.amounts) > 0)
-      .sort((first, second) => sumAmounts(second.amounts) - sumAmounts(first.amounts)),
+        amounts: subcategory.amounts,
+      })),
   }
 }

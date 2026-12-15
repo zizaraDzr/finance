@@ -7,7 +7,7 @@ import type {
   OperationsPeriod,
   Subcategory,
 } from '@/types'
-import { getOperationPeriodKey, isValidDate } from '@/utils/date'
+import { getOperationPeriodKey } from '@/utils/date'
 import { formatOperationPeriodSubtitle, formatOperationPeriodTitle } from '@/utils/formatters'
 
 export type OperationNames = {
@@ -17,9 +17,10 @@ export type OperationNames = {
 
 export function sortOperationsByDateDesc(operations: Operation[]) {
   return operations
-    .filter(operation => isValidDate(new Date(operation.date)))
-    .slice()
-    .sort((first, second) => getOperationTimestamp(second) - getOperationTimestamp(first))
+    .map(operation => ({ operation, timestamp: getOperationTimestamp(operation) }))
+    .filter(entry => !Number.isNaN(entry.timestamp))
+    .sort((first, second) => second.timestamp - first.timestamp)
+    .map(entry => entry.operation)
 }
 
 export function buildOperationPeriodGroups(operations: Operation[], period: OperationsPeriod, names: OperationNames) {
@@ -80,25 +81,28 @@ export function buildCategoryBreakdown(operations: Operation[], names: Operation
   operations.forEach(operation => {
     const categoryKey = operation.categoryID || 'without-category'
     const subcategoryKey = operation.subcategoryID || `${categoryKey}:without-subcategory`
-    const category = categoryMap.get(categoryKey) || {
-      key: categoryKey,
-      name: names.getCategoryName(operation.categoryID),
-      subcategories: [],
-      ...createEmptySummary(),
+    let category = categoryMap.get(categoryKey)
+
+    if (!category) {
+      category = {
+        key: categoryKey,
+        name: names.getCategoryName(operation.categoryID),
+        subcategories: [],
+        ...createEmptySummary(),
+      }
+      categoryMap.set(categoryKey, category)
     }
-    const subcategory =
-      category.subcategories.find(item => item.key === subcategoryKey) ||
-      createSubcategoryGroup(subcategoryKey, operation, names, category.name)
+
+    let subcategory = category.subcategories.find(item => item.key === subcategoryKey)
+
+    if (!subcategory) {
+      subcategory = createSubcategoryGroup(subcategoryKey, operation, names, category.name)
+      category.subcategories.push(subcategory)
+    }
 
     applyOperationToSummary(category, operation)
     applyOperationToSummary(subcategory, operation)
     subcategory.operations.push(operation)
-
-    if (!category.subcategories.some(item => item.key === subcategory.key)) {
-      category.subcategories.push(subcategory)
-    }
-
-    categoryMap.set(categoryKey, category)
   })
 
   return Array.from(categoryMap.values())
