@@ -18,7 +18,7 @@ type IndexedOperation = {
   day: number
 }
 
-type ExpenseTotalsIndex = {
+type FlowTotalsIndex = {
   daily: Map<string, number[]>
   monthly: Map<number, number[]>
 }
@@ -26,14 +26,19 @@ type ExpenseTotalsIndex = {
 export type OperationsIndex = {
   activeOperations: Operation[]
   validExpenseOperations: Operation[]
+  validIncomeOperations: Operation[]
   operationsByMonth: Map<string, Operation[]>
   operationsByYear: Map<number, Operation[]>
   expenseOperationsByMonth: Map<string, Operation[]>
   expenseOperationsByYear: Map<number, Operation[]>
+  incomeOperationsByMonth: Map<string, Operation[]>
+  incomeOperationsByYear: Map<number, Operation[]>
   monthlySummaries: Map<string, MonthlySummary>
   monthlyData: MonthlySummary[]
   dailyExpenseTotals: Map<string, number[]>
   monthlyExpenseTotals: Map<number, number[]>
+  dailyIncomeTotals: Map<string, number[]>
+  monthlyIncomeTotals: Map<number, number[]>
 }
 
 function isActiveOperation(operation: Operation) {
@@ -48,7 +53,7 @@ function createZeroArray(length: number) {
   return Array.from({ length }, () => 0)
 }
 
-function addToExpenseTotals(operation: Operation, entry: IndexedOperation, totals: ExpenseTotalsIndex) {
+function addToFlowTotals(operation: Operation, entry: IndexedOperation, totals: FlowTotalsIndex) {
   const days = getDaysInMonth(entry.year, entry.monthIndex + 1)
   let daily = totals.daily.get(entry.monthKey)
 
@@ -75,7 +80,7 @@ function sortGroupsByDateDesc<T>(groups: Map<T, IndexedOperation[]>) {
     entries.sort((first, second) => second.timestamp - first.timestamp)
     sorted.set(
       key,
-      entries.map(entry => entry.operation),
+      entries.map((entry) => entry.operation),
     )
   }
 
@@ -100,17 +105,26 @@ function appendToGroup<K, T>(groups: Map<K, T[]>, key: K, item: T) {
 export function buildOperationsIndex(operations: readonly Operation[]): OperationsIndex {
   const activeOperations: Operation[] = []
   const validExpenseOperations: Operation[] = []
+  const validIncomeOperations: Operation[] = []
   const monthlySummaries = new Map<string, MonthlySummary>()
   const dailyExpenseTotals = new Map<string, number[]>()
   const monthlyExpenseTotals = new Map<number, number[]>()
-  const expenseTotalsIndex: ExpenseTotalsIndex = {
+  const dailyIncomeTotals = new Map<string, number[]>()
+  const monthlyIncomeTotals = new Map<number, number[]>()
+  const expenseTotalsIndex: FlowTotalsIndex = {
     daily: dailyExpenseTotals,
     monthly: monthlyExpenseTotals,
+  }
+  const incomeTotalsIndex: FlowTotalsIndex = {
+    daily: dailyIncomeTotals,
+    monthly: monthlyIncomeTotals,
   }
   const entriesByMonth = new Map<string, IndexedOperation[]>()
   const entriesByYear = new Map<number, IndexedOperation[]>()
   const expenseOperationsByMonth = new Map<string, Operation[]>()
   const expenseOperationsByYear = new Map<number, Operation[]>()
+  const incomeOperationsByMonth = new Map<string, Operation[]>()
+  const incomeOperationsByYear = new Map<number, Operation[]>()
 
   for (const operation of operations) {
     if (!isActiveOperation(operation)) {
@@ -143,12 +157,16 @@ export function buildOperationsIndex(operations: readonly Operation[]): Operatio
 
     if (operation.type === 0) {
       summary.income += operation.sum
+      validIncomeOperations.push(operation)
+      appendToGroup(incomeOperationsByMonth, monthKey, operation)
+      appendToGroup(incomeOperationsByYear, year, operation)
+      addToFlowTotals(operation, entry, incomeTotalsIndex)
     } else if (operation.type === 1) {
       summary.expense += operation.sum
       validExpenseOperations.push(operation)
       appendToGroup(expenseOperationsByMonth, monthKey, operation)
       appendToGroup(expenseOperationsByYear, year, operation)
-      addToExpenseTotals(operation, entry, expenseTotalsIndex)
+      addToFlowTotals(operation, entry, expenseTotalsIndex)
     }
 
     summary.balance = summary.income - summary.expense
@@ -162,25 +180,30 @@ export function buildOperationsIndex(operations: readonly Operation[]): Operatio
   return {
     activeOperations,
     validExpenseOperations,
+    validIncomeOperations,
     operationsByMonth,
     operationsByYear,
     expenseOperationsByMonth,
     expenseOperationsByYear,
+    incomeOperationsByMonth,
+    incomeOperationsByYear,
     monthlySummaries,
     monthlyData: Array.from(monthlySummaries.values()).sort((first, second) =>
       first.month.localeCompare(second.month),
     ),
     dailyExpenseTotals,
     monthlyExpenseTotals,
+    dailyIncomeTotals,
+    monthlyIncomeTotals,
   }
 }
 
-export function getMonthlyExpenseTotals(index: OperationsIndex, year: number) {
-  return index.monthlyExpenseTotals.get(year) ?? createZeroArray(12)
+function getMonthlyTotals(totalsByYear: Map<number, number[]>, year: number) {
+  return totalsByYear.get(year) ?? createZeroArray(12)
 }
 
-export function getDailyExpenseTotals(index: OperationsIndex, monthKey: string) {
-  const totals = index.dailyExpenseTotals.get(monthKey)
+function getDailyTotals(totalsByMonth: Map<string, number[]>, monthKey: string) {
+  const totals = totalsByMonth.get(monthKey)
 
   if (totals) {
     return totals
@@ -188,4 +211,20 @@ export function getDailyExpenseTotals(index: OperationsIndex, monthKey: string) 
 
   const [year = 0, month = 1] = monthKey.split('-').map(Number)
   return createZeroArray(getDaysInMonth(year, month))
+}
+
+export function getMonthlyExpenseTotals(index: OperationsIndex, year: number) {
+  return getMonthlyTotals(index.monthlyExpenseTotals, year)
+}
+
+export function getDailyExpenseTotals(index: OperationsIndex, monthKey: string) {
+  return getDailyTotals(index.dailyExpenseTotals, monthKey)
+}
+
+export function getMonthlyIncomeTotals(index: OperationsIndex, year: number) {
+  return getMonthlyTotals(index.monthlyIncomeTotals, year)
+}
+
+export function getDailyIncomeTotals(index: OperationsIndex, monthKey: string) {
+  return getDailyTotals(index.dailyIncomeTotals, monthKey)
 }

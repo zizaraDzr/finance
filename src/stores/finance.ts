@@ -5,7 +5,9 @@ import {
   buildOperationsIndex,
   createEmptyMonthSummary,
   getDailyExpenseTotals as selectDailyExpenseTotals,
+  getDailyIncomeTotals as selectDailyIncomeTotals,
   getMonthlyExpenseTotals as selectMonthlyExpenseTotals,
+  getMonthlyIncomeTotals as selectMonthlyIncomeTotals,
 } from '@/domain/operations/operationIndex'
 import type { Account, Category, Operation, Subcategory, Target } from '@/types'
 import {
@@ -98,18 +100,24 @@ export const useFinanceStore = defineStore('finance', () => {
   }
 
   const operationsIndex = computed(() => buildOperationsIndex(operations.value))
-  const categoryById = computed(() => new Map(categories.value.map(category => [category.id, category])))
+  const categoryById = computed(
+    () => new Map(categories.value.map((category) => [category.id, category])),
+  )
   const subcategoryById = computed(
-    () => new Map(subcategories.value.map(subcategory => [subcategory.id, subcategory])),
+    () => new Map(subcategories.value.map((subcategory) => [subcategory.id, subcategory])),
   )
 
   const activeOperations = computed(() => operationsIndex.value.activeOperations)
 
-  const incomes = computed(() => activeOperations.value.filter(operation => operation.type === 0))
+  const incomes = computed(() => activeOperations.value.filter((operation) => operation.type === 0))
 
-  const expenses = computed(() => activeOperations.value.filter(operation => operation.type === 1))
+  const expenses = computed(() =>
+    activeOperations.value.filter((operation) => operation.type === 1),
+  )
 
   const validExpenseOperations = computed(() => operationsIndex.value.validExpenseOperations)
+
+  const validIncomeOperations = computed(() => operationsIndex.value.validIncomeOperations)
 
   const totalIncome = computed(() =>
     incomes.value.reduce((sum, operation) => sum + operation.sum, 0),
@@ -155,7 +163,7 @@ export const useFinanceStore = defineStore('finance', () => {
           items.value.push(entity)
         },
         () => {
-          items.value = items.value.filter(item => item.id !== entity.id)
+          items.value = items.value.filter((item) => item.id !== entity.id)
         },
       )
 
@@ -163,7 +171,7 @@ export const useFinanceStore = defineStore('finance', () => {
     }
 
     async function update(id: string, data: Partial<T>) {
-      const index = items.value.findIndex(item => item.id === id)
+      const index = items.value.findIndex((item) => item.id === id)
       const current = items.value[index]
 
       if (!current) {
@@ -181,7 +189,7 @@ export const useFinanceStore = defineStore('finance', () => {
     }
 
     async function remove(id: string) {
-      const item = items.value.find(entry => entry.id === id)
+      const item = items.value.find((entry) => entry.id === id)
 
       if (!item) {
         return
@@ -200,7 +208,7 @@ export const useFinanceStore = defineStore('finance', () => {
     }
 
     async function restore(id: string) {
-      const item = items.value.find(entry => entry.id === id)
+      const item = items.value.find((entry) => entry.id === id)
 
       if (!item) {
         return
@@ -238,7 +246,7 @@ export const useFinanceStore = defineStore('finance', () => {
   }
 
   async function deleteCategory(id: string) {
-    const category = categories.value.find(item => item.id === id)
+    const category = categories.value.find((item) => item.id === id)
 
     if (!category) {
       return
@@ -246,8 +254,8 @@ export const useFinanceStore = defineStore('finance', () => {
 
     const previousCategoryDeleted = category.isDeleted
     const categorySubcategories = subcategories.value
-      .filter(item => item.categoryID === id)
-      .map(item => ({ item, isDeleted: item.isDeleted }))
+      .filter((item) => item.categoryID === id)
+      .map((item) => ({ item, isDeleted: item.isDeleted }))
 
     await commit(
       () => {
@@ -304,12 +312,28 @@ export const useFinanceStore = defineStore('finance', () => {
     return operationsIndex.value.expenseOperationsByYear.get(year) ?? []
   }
 
+  function getIncomeOperationsInMonth(monthKey: string) {
+    return operationsIndex.value.incomeOperationsByMonth.get(monthKey) ?? []
+  }
+
+  function getIncomeOperationsInYear(year: number) {
+    return operationsIndex.value.incomeOperationsByYear.get(year) ?? []
+  }
+
   function getDailyExpenseTotals(monthKey: string) {
     return selectDailyExpenseTotals(operationsIndex.value, monthKey)
   }
 
   function getMonthlyExpenseTotals(year: number) {
     return selectMonthlyExpenseTotals(operationsIndex.value, year)
+  }
+
+  function getDailyIncomeTotals(monthKey: string) {
+    return selectDailyIncomeTotals(operationsIndex.value, monthKey)
+  }
+
+  function getMonthlyIncomeTotals(year: number) {
+    return selectMonthlyIncomeTotals(operationsIndex.value, year)
   }
 
   return {
@@ -321,6 +345,7 @@ export const useFinanceStore = defineStore('finance', () => {
     lastUpdatedAt,
     activeOperations,
     validExpenseOperations,
+    validIncomeOperations,
     incomes,
     expenses,
     totalIncome,
@@ -337,8 +362,12 @@ export const useFinanceStore = defineStore('finance', () => {
     getActiveOperationsInYear,
     getExpenseOperationsInMonth,
     getExpenseOperationsInYear,
+    getIncomeOperationsInMonth,
+    getIncomeOperationsInYear,
     getDailyExpenseTotals,
     getMonthlyExpenseTotals,
+    getDailyIncomeTotals,
+    getMonthlyIncomeTotals,
     exportSnapshot,
     loadData,
     saveToIndexedDB,
