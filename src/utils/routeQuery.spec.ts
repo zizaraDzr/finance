@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   readAnalyticsGranularity,
+  readAnalyticsType,
   readExpensePeriod,
   readMonthQuery,
   readOperationType,
@@ -57,6 +58,15 @@ describe('readExpensePeriod', () => {
   })
 })
 
+describe('readAnalyticsType', () => {
+  it('accepts income and defaults to expense', () => {
+    expect(readAnalyticsType('income')).toBe('income')
+    expect(readAnalyticsType('expense')).toBe('expense')
+    expect(readAnalyticsType('transfer')).toBe('expense')
+    expect(readAnalyticsType(undefined)).toBe('expense')
+  })
+})
+
 describe('readAnalyticsGranularity', () => {
   it('accepts year and defaults to month', () => {
     expect(readAnalyticsGranularity('year')).toBe('year')
@@ -65,4 +75,3 @@ describe('readAnalyticsGranularity', () => {
     expect(readAnalyticsGranularity(undefined)).toBe('month')
   })
 })
-

@@ -6,14 +6,19 @@ import ExpenseTrendChart from '@/components/ExpenseTrendChart.vue'
 import { useFinanceStore } from '@/stores/finance'
 import type { FinanceData } from '@/storage/financeDb'
 import { createAccount, createOperation } from '@/test/fixtures'
-import type { ExpensePeriod } from '@/types'
+import type { ExpensePeriod, OperationTypeFilter } from '@/types'
 
 const chartLeft = 28
 const chartRight = 702
 const chartTop = 18
 const chartBottom = 212
 
-function mountChart(selectedMonthKey: string, period: ExpensePeriod, data: FinanceData = {}) {
+function mountChart(
+  selectedMonthKey: string,
+  period: ExpensePeriod,
+  data: FinanceData = {},
+  type: OperationTypeFilter = 'expense',
+) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const store = useFinanceStore()
@@ -27,7 +32,7 @@ function mountChart(selectedMonthKey: string, period: ExpensePeriod, data: Finan
   })
 
   const wrapper = mount(ExpenseTrendChart, {
-    props: { selectedMonthKey, period },
+    props: { selectedMonthKey, period, type },
     global: {
       plugins: [pinia],
     },
@@ -42,7 +47,7 @@ function readPolyline(wrapper: VueWrapper, selector: string) {
   return points
     .trim()
     .split(/\s+/)
-    .map(pair => {
+    .map((pair) => {
       const [x, y] = pair.split(',').map(Number)
       return { x: x ?? 0, y: y ?? 0 }
     })
@@ -65,13 +70,32 @@ afterEach(() => {
 })
 
 describe('ExpenseTrendChart hints', () => {
+  it('draws the income trend from income operations and describes it as income', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 10, 1, 12))
+    const { wrapper } = mountChart(
+      '2026-10',
+      'month',
+      {
+        Operation: [
+          createOperation({ sum: 600, type: 0, date: new Date(2026, 9, 5, 12).toISOString() }),
+          createOperation({ sum: 9000, type: 1, date: new Date(2026, 9, 10, 12).toISOString() }),
+        ],
+      },
+      'income',
+    )
+
+    expect(wrapper.find('.chart-card h2').text()).toBe('Доходы по дням')
+    expect(wrapper.find('.trend-chart svg').attributes('aria-label')).toBe('Тенденция доходов')
+    expect(wrapper.find('.trend-description').text()).toContain('Вы получили')
+    expect(readPolyline(wrapper, '.trend-chart__line--current')[4]?.y).toBeCloseTo(chartTop, 5)
+  })
+
   it('keeps the today hint inside the plot area at the end of the month', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 10, 30, 12))
     const { wrapper } = mountChart('2026-11', 'month', {
-      Operation: [
-        createOperation({ sum: 1000, date: new Date(2026, 10, 30, 12).toISOString() }),
-      ],
+      Operation: [createOperation({ sum: 1000, date: new Date(2026, 10, 30, 12).toISOString() })],
     })
 
     const hint = wrapper.find('.trend-chart__value--current')
@@ -89,9 +113,7 @@ describe('ExpenseTrendChart hints', () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 11, 15, 12))
     const { wrapper } = mountChart('2026-12', 'year', {
-      Operation: [
-        createOperation({ sum: 1000, date: new Date(2026, 11, 1, 12).toISOString() }),
-      ],
+      Operation: [createOperation({ sum: 1000, date: new Date(2026, 11, 1, 12).toISOString() })],
     })
 
     const hint = wrapper.find('.trend-chart__value--current')
@@ -134,7 +156,10 @@ describe('ExpenseTrendChart hints', () => {
 
     expect(Number(previousDot.attributes('cx'))).toBeCloseTo(markerX, 5)
     expect(previousPoints[25]?.x).toBeCloseTo(markerX, 5)
-    expect(Number(previousDot.attributes('cy'))).toBeCloseTo(interpolateY(previousPoints, markerX), 5)
+    expect(Number(previousDot.attributes('cy'))).toBeCloseTo(
+      interpolateY(previousPoints, markerX),
+      5,
+    )
   })
 
   it('puts the bigger value hint above the smaller one even when it has to go below its point', () => {

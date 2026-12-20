@@ -30,6 +30,11 @@ async function mountPage(
     routes: [
       { path: '/', name: 'dashboard', component: { template: '<div />' } },
       { path: '/expense-analytics', name: 'expense-analytics', component: { template: '<div />' } },
+      {
+        path: '/category-analytics',
+        name: 'category-analytics',
+        component: { template: '<div />' },
+      },
     ],
   })
   await router.push(url)
@@ -45,6 +50,133 @@ async function mountPage(
 }
 
 describe('ExpenseAnalyticsPage', () => {
+  it('shows income analytics on the income tab without mixing in expenses', async () => {
+    const salary = createCategory({ id: 'cat-salary', name: 'Зарплата', type: 0, icon: '💼' })
+    const gifts = createCategory({ id: 'cat-gifts', name: 'Подарки', type: 0, icon: '🎈' })
+    const bonus = createSubcategory({ id: 'sub-bonus', name: 'Премия', categoryID: 'cat-salary' })
+    const food = createCategory({ id: 'cat-food', name: 'Продукты', type: 1 })
+    const { wrapper, router } = await mountPage(
+      {
+        Category: [salary, gifts, food],
+        Subcategory: [bonus],
+        Operation: [
+          createOperation({
+            id: 'salary',
+            categoryID: 'cat-salary',
+            sum: 600,
+            type: 0,
+            date: '2026-10-02T12:00:00.000Z',
+          }),
+          createOperation({
+            id: 'bonus',
+            categoryID: 'cat-salary',
+            subcategoryID: 'sub-bonus',
+            sum: 400,
+            type: 0,
+            date: '2026-10-03T12:00:00.000Z',
+          }),
+          createOperation({
+            id: 'gift',
+            categoryID: 'cat-gifts',
+            sum: 500,
+            type: 0,
+            date: '2026-10-04T12:00:00.000Z',
+          }),
+          createOperation({
+            id: 'food',
+            categoryID: 'cat-food',
+            sum: 300,
+            type: 1,
+            date: '2026-10-05T12:00:00.000Z',
+          }),
+        ],
+      },
+      '/expense-analytics?month=2026-10&expensePeriod=month&analyticsType=income',
+    )
+
+    expect(wrapper.findAll('.analytics-tabs__item--active').map((item) => item.text())).toEqual([
+      'Доходы',
+    ])
+    expect(wrapper.find('.analytics-hero').text()).toContain('Доход за месяц')
+    expect(wrapper.find('.analytics-hero__main strong').text()).toBe(formatMoney(1500, '₽'))
+    expect(wrapper.find('.analytics-hero__main > span').text()).toContain('3 операции')
+    expect(wrapper.find('.analytics-panel h2').text()).toBe('Доходы по категориям')
+    expect(wrapper.find('.analytics-panel').text()).not.toContain('Продукты')
+    expect(wrapper.find('.chart-card h2').text()).toBe('Доходы по дням')
+
+    const groups = wrapper.findAll('.expense-breakdown__group')
+    expect(groups.map((group) => group.find('.breakdown-title strong').text())).toEqual([
+      'Зарплата',
+      'Подарки',
+    ])
+    expect(groups[0]?.text()).toContain(formatMoney(1000, '₽'))
+    expect(groups[1]?.text()).toContain(formatMoney(500, '₽'))
+
+    await wrapper.find('button[aria-label="Показать Зарплата"]').trigger('click')
+    const subcategories = wrapper.find('.expense-subcategories')
+    expect(subcategories.text()).toContain('Премия')
+    expect(subcategories.text()).toContain(formatMoney(400, '₽'))
+    expect(subcategories.text()).not.toContain('Без подкатегории')
+
+    const yearButton = wrapper
+      .findAll('.segmented__button')
+      .find((button) => button.text() === 'Год')
+    await yearButton?.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query.expensePeriod).toBe('year')
+    expect(router.currentRoute.value.query.analyticsType).toBe('income')
+    expect(wrapper.find('.monthly-histogram h2').text()).toBe('Доходы за год')
+    expect(wrapper.find('.analytics-hero__main strong').text()).toBe(formatMoney(1500, '₽'))
+  })
+
+  it('switches between expenses and income from the analytics tabs and keeps income for categories', async () => {
+    const { wrapper, router } = await mountPage({
+      Operation: [
+        createOperation({
+          id: 'income',
+          categoryID: 'cat-salary',
+          sum: 1000,
+          type: 0,
+          date: '2026-10-02T12:00:00.000Z',
+        }),
+        createOperation({
+          id: 'expense',
+          categoryID: 'cat-food',
+          sum: 300,
+          type: 1,
+          date: '2026-10-03T12:00:00.000Z',
+        }),
+      ],
+    })
+
+    const tab = (label: string) =>
+      wrapper.findAll('.analytics-tabs button').find((button) => button.text() === label)
+
+    await tab('Доходы')?.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query.analyticsType).toBe('income')
+    expect(wrapper.find('.analytics-hero .eyebrow').text()).toBe('Доход за месяц')
+    expect(wrapper.find('.analytics-hero__main strong').text()).toBe(formatMoney(1000, '₽'))
+
+    await tab('По категориям')?.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.name).toBe('category-analytics')
+    expect(router.currentRoute.value.query.analyticsType).toBe('income')
+    expect(router.currentRoute.value.query.month).toBe('2026-10')
+
+    await router.push('/expense-analytics?month=2026-10&expensePeriod=month&analyticsType=income')
+    await flushPromises()
+    await tab('Расходы')?.trigger('click')
+    await flushPromises()
+
+    expect(router.currentRoute.value.query.analyticsType).toBeUndefined()
+    expect(wrapper.find('.analytics-hero .eyebrow').text()).toBe('Расход за месяц')
+    expect(wrapper.find('.analytics-hero__main strong').text()).toBe(formatMoney(300, '₽'))
+  })
+
   it('sorts categories by expense amount and uses the category name instead of a placeholder', async () => {
     const gifts = createCategory({ id: 'cat-gifts', name: 'Подарки', type: 1 })
     const food = createCategory({ id: 'cat-food', name: 'Продукты', type: 1 })

@@ -6,6 +6,7 @@ import CategoryAnalyticsPage from '@/pages/CategoryAnalyticsPage.vue'
 import { useFinanceStore } from '@/stores/finance'
 import type { FinanceData } from '@/storage/financeDb'
 import { createAccount, createCategory, createOperation, createSubcategory } from '@/test/fixtures'
+import { formatMoney } from '@/utils/formatters'
 
 async function mountPage(data: FinanceData = {}, url = '/category-analytics?month=2026-03') {
   const pinia = createPinia()
@@ -24,7 +25,12 @@ async function mountPage(data: FinanceData = {}, url = '/category-analytics?mont
     history: createMemoryHistory(),
     routes: [
       { path: '/', name: 'dashboard', component: { template: '<div />' } },
-      { path: '/category-analytics', name: 'category-analytics', component: { template: '<div />' } },
+      { path: '/expense-analytics', name: 'expense-analytics', component: { template: '<div />' } },
+      {
+        path: '/category-analytics',
+        name: 'category-analytics',
+        component: { template: '<div />' },
+      },
     ],
   })
   await router.push(url)
@@ -44,7 +50,7 @@ async function clickOption(
   selector: string,
   label: string,
 ) {
-  const button = wrapper.findAll(`${selector} button`).find(item => item.text() === label)
+  const button = wrapper.findAll(`${selector} button`).find((item) => item.text() === label)
 
   expect(button).toBeDefined()
   await button?.trigger('click')
@@ -65,6 +71,64 @@ function foodOperation(overrides: Parameters<typeof createOperation>[0]) {
 }
 
 describe('CategoryAnalyticsPage', () => {
+  it('analyzes income categories and keeps income when switching granularity or returning to analytics', async () => {
+    const salary = createCategory({ id: 'cat-salary', name: 'Зарплата', type: 0 })
+    const gifts = createCategory({ id: 'cat-gifts', name: 'Подарки', type: 0 })
+    const bonus = createSubcategory({ id: 'sub-bonus', name: 'Премия', categoryID: 'cat-salary' })
+    const { wrapper, router } = await mountPage(
+      {
+        Category: [salary, gifts, food],
+        Subcategory: [bonus],
+        Operation: [
+          createOperation({
+            id: 'salary-jan',
+            categoryID: 'cat-salary',
+            sum: 100,
+            type: 0,
+            date: '2026-01-10T12:00:00.000Z',
+          }),
+          createOperation({
+            id: 'salary-mar',
+            categoryID: 'cat-salary',
+            subcategoryID: 'sub-bonus',
+            sum: 300,
+            type: 0,
+            date: '2026-03-10T12:00:00.000Z',
+          }),
+          createOperation({
+            id: 'gift-mar',
+            categoryID: 'cat-gifts',
+            sum: 500,
+            type: 0,
+            date: '2026-03-11T12:00:00.000Z',
+          }),
+          foodOperation({ id: 'food-mar', sum: 1000, date: '2026-03-12T12:00:00.000Z' }),
+        ],
+      },
+      '/category-analytics?month=2026-03&granularity=month&category=cat-salary&analyticsType=income',
+    )
+
+    const pickerButtons = wrapper.findAll('.category-analytics__picker button')
+    expect(pickerButtons.map((button) => button.text())).toEqual(['Подарки', 'Зарплата'])
+    expect(wrapper.find('.analytics-summary').text()).toContain('Доход за всё время')
+    expect(wrapper.find('.analytics-summary .amount--income').text()).toBe(formatMoney(400, '₽'))
+    expect(wrapper.find('.category-analytics__breakdown').text()).toContain('Премия')
+
+    await clickOption(wrapper, '.category-analytics__granularity', 'Год')
+    expect(router.currentRoute.value.query).toMatchObject({
+      analyticsType: 'income',
+      category: 'cat-salary',
+      granularity: 'year',
+    })
+
+    await clickOption(wrapper, '.analytics-tabs', 'Доходы')
+    expect(router.currentRoute.value.name).toBe('expense-analytics')
+    expect(router.currentRoute.value.query).toMatchObject({
+      analyticsType: 'income',
+      month: '2026-03',
+    })
+  })
+
   it('lists the expense categories and starts from the biggest one', async () => {
     const { wrapper } = await mountPage({
       Category: [food, gifts],
@@ -80,7 +144,7 @@ describe('CategoryAnalyticsPage', () => {
     })
 
     const pickerButtons = wrapper.findAll('.category-analytics__picker button')
-    expect(pickerButtons.map(button => button.text())).toEqual(['Подарки', 'Продукты'])
+    expect(pickerButtons.map((button) => button.text())).toEqual(['Подарки', 'Продукты'])
     expect(pickerButtons[0]?.classes()).toContain('period-switch__button--active')
     expect(wrapper.find('.analytics-summary').text()).toContain('500')
   })

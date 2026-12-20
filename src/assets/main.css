@@ -130,9 +130,7 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   color: var(--text);
-  background:
-    radial-gradient(900px 520px at 100% -8%, var(--glow), transparent 70%),
-    var(--bg);
+  background: radial-gradient(900px 520px at 100% -8%, var(--glow), transparent 70%), var(--bg);
   font-family: var(--font-sans);
   font-size: 15px;
   line-height: 1.5;
@@ -1378,7 +1376,16 @@ ul {
    ========================================================================== */
 
 .chart-card {
+  --chart-series: var(--expense);
+  --chart-reference: var(--income);
+  --chart-today: var(--income);
   min-width: 0;
+}
+
+.chart-card--income {
+  --chart-series: var(--income);
+  --chart-reference: var(--text-tertiary);
+  --chart-today: var(--text-secondary);
 }
 
 .trend-chart {
@@ -1398,7 +1405,7 @@ ul {
 }
 
 .trend-chart__today {
-  stroke: var(--income);
+  stroke: var(--chart-today);
   stroke-dasharray: 4 5;
   stroke-width: 1.5;
   opacity: 0.8;
@@ -1411,7 +1418,7 @@ ul {
 }
 
 .trend-chart__line--current {
-  stroke: var(--expense);
+  stroke: var(--chart-series);
   stroke-width: 3;
 }
 
@@ -1427,7 +1434,7 @@ ul {
 }
 
 .trend-chart__dot--current {
-  fill: var(--expense);
+  fill: var(--chart-series);
 }
 
 .trend-chart__dot--previous {
@@ -1441,7 +1448,7 @@ ul {
 }
 
 .trend-chart__value--current {
-  fill: var(--expense);
+  fill: var(--chart-series);
 }
 
 .trend-chart__value--previous {
@@ -1471,7 +1478,7 @@ ul {
 }
 
 .trend-legend__marker--current {
-  background: var(--expense);
+  background: var(--chart-series);
 }
 
 .trend-legend__marker--previous {
@@ -1504,25 +1511,25 @@ ul {
 }
 
 .histogram-chart__average {
-  stroke: var(--income);
+  stroke: var(--chart-reference);
   stroke-dasharray: 5 5;
   stroke-width: 1.5;
   opacity: 0.75;
 }
 
 .histogram-chart__average-label {
-  fill: var(--income);
+  fill: var(--chart-reference);
   font-size: 0.8rem;
   font-weight: 600;
 }
 
 .histogram-chart__bar {
-  fill: color-mix(in srgb, var(--expense) 55%, transparent);
+  fill: color-mix(in srgb, var(--chart-series) 55%, transparent);
   transition: fill 150ms ease;
 }
 
 .histogram-chart__bar--max {
-  fill: var(--expense);
+  fill: var(--chart-series);
 }
 
 .histogram-chart__label {
@@ -1563,7 +1570,7 @@ ul {
 }
 
 .histogram-chart__month:not(.histogram-chart__month--disabled):hover .histogram-chart__bar {
-  fill: color-mix(in srgb, var(--expense) 80%, transparent);
+  fill: color-mix(in srgb, var(--chart-series) 80%, transparent);
 }
 
 /* ==========================================================================
@@ -2416,8 +2423,11 @@ ul {
   padding: 24px 26px;
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background:
-    linear-gradient(120deg, var(--surface), color-mix(in srgb, var(--accent-soft) 55%, var(--surface)));
+  background: linear-gradient(
+    120deg,
+    var(--surface),
+    color-mix(in srgb, var(--accent-soft) 55%, var(--surface))
+  );
 }
 
 .analytics-hero__main {
@@ -2566,7 +2576,11 @@ ul {
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--expense), color-mix(in srgb, var(--expense) 45%, var(--text-tertiary)));
+  background: linear-gradient(
+    90deg,
+    var(--expense),
+    color-mix(in srgb, var(--expense) 45%, var(--text-tertiary))
+  );
 }
 
 .expense-share--subtle {
@@ -2633,6 +2647,30 @@ ul {
 
 .expense-subcategories__operations li {
   border-top: 1px solid var(--border);
+}
+
+.analytics-page--income .expense-breakdown__amount b {
+  color: var(--income);
+}
+
+.analytics-page--income .expense-share span {
+  background: linear-gradient(
+    90deg,
+    var(--income),
+    color-mix(in srgb, var(--income) 45%, var(--text-tertiary))
+  );
+}
+
+.analytics-page--income .expense-share--subtle span {
+  background: color-mix(in srgb, var(--income) 55%, transparent);
+}
+
+.analytics-page--income .analytics-change--up {
+  color: var(--income);
+}
+
+.analytics-page--income .analytics-change--down {
+  color: var(--expense);
 }
 
 .category-selector {

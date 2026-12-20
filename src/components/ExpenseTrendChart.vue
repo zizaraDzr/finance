@@ -1,5 +1,5 @@
 <template>
-  <article class="card chart-card">
+  <article class="card chart-card" :class="{ 'chart-card--income': isIncome }">
     <header class="card__head">
       <div>
         <p class="eyebrow">Динамика</p>
@@ -9,12 +9,18 @@
     </header>
 
     <div class="trend-legend" aria-label="Легенда графика">
-      <span><i class="trend-legend__marker trend-legend__marker--current"></i>{{ trendCurrentLabel }}</span>
-      <span><i class="trend-legend__marker trend-legend__marker--previous"></i>{{ trendPreviousLabel }}</span>
+      <span
+        ><i class="trend-legend__marker trend-legend__marker--current"></i
+        >{{ trendCurrentLabel }}</span
+      >
+      <span
+        ><i class="trend-legend__marker trend-legend__marker--previous"></i
+        >{{ trendPreviousLabel }}</span
+      >
     </div>
 
     <div class="trend-chart">
-      <svg :viewBox="`0 0 ${chartWidth} ${chartHeight}`" role="img" aria-label="Тенденция расходов">
+      <svg :viewBox="`0 0 ${chartWidth} ${chartHeight}`" role="img" :aria-label="trendAriaLabel">
         <line
           class="trend-chart__baseline"
           :x1="chartPlotLeft"
@@ -30,8 +36,14 @@
           :y1="chartPlotTop"
           :y2="chartHeight - chartPlotBottom"
         />
-        <polyline class="trend-chart__line trend-chart__line--previous" :points="previousTrendPoints" />
-        <polyline class="trend-chart__line trend-chart__line--current" :points="currentTrendPoints" />
+        <polyline
+          class="trend-chart__line trend-chart__line--previous"
+          :points="previousTrendPoints"
+        />
+        <polyline
+          class="trend-chart__line trend-chart__line--current"
+          :points="currentTrendPoints"
+        />
 
         <g v-for="label in chartLabels" :key="label.key">
           <line
@@ -48,20 +60,39 @@
         <!-- ТОЧКИ на пересечении с today -->
         <g v-if="currentMarkerX !== null && todayValues">
           <!-- Точка на текущей линии -->
-          <circle class="trend-chart__dot trend-chart__dot--current" :cx="currentMarkerX"
-            :cy="getChartY(todayValues.currentValue)" r="5" />
+          <circle
+            class="trend-chart__dot trend-chart__dot--current"
+            :cx="currentMarkerX"
+            :cy="getChartY(todayValues.currentValue)"
+            r="5"
+          />
           <!-- Значение текущей линии -->
-          <text v-if="currentHint" class="trend-chart__value trend-chart__value--current" :x="currentHint.x"
-            :y="currentHint.y" :text-anchor="currentHint.anchor">
+          <text
+            v-if="currentHint"
+            class="trend-chart__value trend-chart__value--current"
+            :x="currentHint.x"
+            :y="currentHint.y"
+            :text-anchor="currentHint.anchor"
+          >
             {{ currentHint.text }}
           </text>
 
           <!-- Точка на предыдущей линии -->
-          <circle v-if="todayValues.previousValue !== undefined" class="trend-chart__dot trend-chart__dot--previous"
-            :cx="currentMarkerX" :cy="getChartY(todayValues.previousValue)" r="5" />
+          <circle
+            v-if="todayValues.previousValue !== undefined"
+            class="trend-chart__dot trend-chart__dot--previous"
+            :cx="currentMarkerX"
+            :cy="getChartY(todayValues.previousValue)"
+            r="5"
+          />
           <!-- Значение предыдущей линии -->
-          <text v-if="previousHint" class="trend-chart__value trend-chart__value--previous"
-            :x="previousHint.x" :y="previousHint.y" :text-anchor="previousHint.anchor">
+          <text
+            v-if="previousHint"
+            class="trend-chart__value trend-chart__value--previous"
+            :x="previousHint.x"
+            :y="previousHint.y"
+            :text-anchor="previousHint.anchor"
+          >
             {{ previousHint.text }}
           </text>
         </g>
@@ -75,7 +106,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useFinanceStore } from '@/stores/finance'
-import type { ExpensePeriod } from '@/types'
+import type { ExpensePeriod, OperationTypeFilter } from '@/types'
 import type { ChartArea } from '@/utils/chart'
 import { placePointHints } from '@/utils/chart'
 import { getMonthKey, parseMonthKey, shiftMonthKey } from '@/utils/date'
@@ -90,9 +121,11 @@ const props = withDefaults(
   defineProps<{
     period?: ExpensePeriod
     selectedMonthKey: string
+    type?: OperationTypeFilter
   }>(),
   {
     period: 'month',
+    type: 'expense',
   },
 )
 
@@ -111,8 +144,24 @@ const plotArea: ChartArea = {
   top: chartPlotTop,
   bottom: chartHeight - chartPlotBottom,
 }
-const monthLabels = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек']
+const monthLabels = [
+  'Янв',
+  'Фев',
+  'Мар',
+  'Апр',
+  'Май',
+  'Июн',
+  'Июл',
+  'Авг',
+  'Сен',
+  'Окт',
+  'Ноя',
+  'Дек',
+]
 
+const isIncome = computed(() => props.type === 'income')
+const flowLabel = computed(() => (isIncome.value ? 'Доходы' : 'Расходы'))
+const trendAriaLabel = computed(() => (isIncome.value ? 'Тенденция доходов' : 'Тенденция расходов'))
 const previousMonthKey = computed(() => shiftMonthKey(props.selectedMonthKey, -1))
 const selectedYear = computed(() => parseMonthKey(props.selectedMonthKey).year)
 const currentYear = computed(() => parseMonthKey(store.currentMonthKey).year)
@@ -126,13 +175,15 @@ const trendSubtitle = computed(() =>
   props.period === 'month' ? 'Текущий месяц к предыдущему' : 'Текущий год к предыдущему',
 )
 const trendTitle = computed(() =>
-  props.period === 'month' ? 'Расходы по дням' : 'Расходы по месяцам',
+  props.period === 'month' ? `${flowLabel.value} по дням` : `${flowLabel.value} по месяцам`,
 )
 const trendCurrentLabel = computed(() =>
   props.period === 'month' ? selectedMonthTitle.value : String(selectedYear.value),
 )
 const trendPreviousLabel = computed(() =>
-  props.period === 'month' ? formatMonthTitle(previousMonthKey.value) : String(selectedYear.value - 1),
+  props.period === 'month'
+    ? formatMonthTitle(previousMonthKey.value)
+    : String(selectedYear.value - 1),
 )
 // Ось X размечена по дням (месяцам) выбранного периода, поэтому обе линии строятся
 // на одной шкале: иначе 31-дневный прошлый месяц сдвигает свою точку «сегодня».
@@ -142,12 +193,14 @@ const chartPreviousTrendData = computed(() =>
 )
 const trendMaxValue = computed(() =>
   Math.max(
-    ...trendData.value.current.map(point => point.value),
-    ...chartPreviousTrendData.value.map(point => point.value),
+    ...trendData.value.current.map((point) => point.value),
+    ...chartPreviousTrendData.value.map((point) => point.value),
     1,
   ),
 )
-const currentTrendDataLength = computed(() => getCurrentTrendDataLength(trendData.value.current.length))
+const currentTrendDataLength = computed(() =>
+  getCurrentTrendDataLength(trendData.value.current.length),
+)
 const visibleCurrentTrendData = computed(() =>
   trendData.value.current.slice(0, currentTrendDataLength.value),
 )
@@ -171,6 +224,7 @@ const trendComparison = computed(() => {
 const trendDescription = computed(() => {
   const { currentValue, difference, previousValue } = trendComparison.value
   const periodPointLabel = props.period === 'year' ? 'к этому месяцу' : 'к этому дню'
+  const action = isIncome.value ? 'Вы получили' : 'Вы потратили'
 
   if (currentTrendDataLength.value === 0) {
     return 'За выбранный период пока нет данных для сравнения.'
@@ -178,23 +232,23 @@ const trendDescription = computed(() => {
 
   if (previousValue === 0) {
     if (currentValue === 0) {
-      return `Вы потратили ${periodPointLabel} столько же, сколько в прошлом периоде.`
+      return `${action} ${periodPointLabel} столько же, сколько в прошлом периоде.`
     }
 
-    return `Вы потратили ${periodPointLabel} на ${formatMoney(currentValue, store.currencySymbol)} больше, чем в прошлом периоде.`
+    return `${action} ${periodPointLabel} на ${formatMoney(currentValue, store.currencySymbol)} больше, чем в прошлом периоде.`
   }
 
   const percentDifference = Math.abs((difference / previousValue) * 100)
 
   if (difference > 0) {
-    return `Вы потратили ${periodPointLabel} на ${formatPercent(percentDifference)} больше, чем в прошлом периоде.`
+    return `${action} ${periodPointLabel} на ${formatPercent(percentDifference)} больше, чем в прошлом периоде.`
   }
 
   if (difference < 0) {
-    return `Вы потратили ${periodPointLabel} на ${formatPercent(percentDifference)} меньше, чем в прошлом периоде.`
+    return `${action} ${periodPointLabel} на ${formatPercent(percentDifference)} меньше, чем в прошлом периоде.`
   }
 
-  return `Вы потратили ${periodPointLabel} столько же, сколько в прошлом периоде.`
+  return `${action} ${periodPointLabel} столько же, сколько в прошлом периоде.`
 })
 const chartLabels = computed(() =>
   trendData.value.current
@@ -278,27 +332,32 @@ const previousHint = computed(() => pointHints.value?.[1] ?? null)
 
 function buildMonthTrend(currentMonth: string, previousMonth: string) {
   return {
-    current: getDailyExpenseTrend(currentMonth),
-    previous: getDailyExpenseTrend(previousMonth),
+    current: getDailyFlowTrend(currentMonth),
+    previous: getDailyFlowTrend(previousMonth),
   }
 }
 
 function buildYearTrend(year: number) {
   return {
-    current: getMonthlyExpenseTrend(year),
-    previous: getMonthlyExpenseTrend(year - 1),
+    current: getMonthlyFlowTrend(year),
+    previous: getMonthlyFlowTrend(year - 1),
   }
 }
 
-function getDailyExpenseTrend(month: string) {
-  return createCumulativeTrend(store.getDailyExpenseTotals(month), index => String(index + 1))
+function getDailyFlowTrend(month: string) {
+  const amounts = isIncome.value
+    ? store.getDailyIncomeTotals(month)
+    : store.getDailyExpenseTotals(month)
+
+  return createCumulativeTrend(amounts, (index) => String(index + 1))
 }
 
-function getMonthlyExpenseTrend(year: number) {
-  return createCumulativeTrend(
-    store.getMonthlyExpenseTotals(year),
-    index => monthLabels[index] || String(index + 1),
-  )
+function getMonthlyFlowTrend(year: number) {
+  const amounts = isIncome.value
+    ? store.getMonthlyIncomeTotals(year)
+    : store.getMonthlyExpenseTotals(year)
+
+  return createCumulativeTrend(amounts, (index) => monthLabels[index] || String(index + 1))
 }
 
 function createCumulativeTrend(amounts: readonly number[], getLabel: (index: number) => string) {
@@ -361,11 +420,11 @@ function getChartY(value: number) {
 }
 
 .trend-chart__dot--current {
-  fill: var(--color-primary, #94A3B8);
+  fill: var(--chart-series, var(--expense));
 }
 
 .trend-chart__dot--previous {
-  fill: var(--color-secondary, #94A3B8);
+  fill: var(--color-secondary, #94a3b8);
 }
 
 /* Значения рядом с точками */
@@ -377,10 +436,10 @@ function getChartY(value: number) {
 }
 
 .trend-chart__value--current {
-  fill: var(--color-primary, #94A3B8);
+  fill: var(--chart-series, var(--expense));
 }
 
 .trend-chart__value--previous {
-  fill: var(--color-secondary, #94A3B8);
+  fill: var(--color-secondary, #94a3b8);
 }
 </style>

@@ -8,7 +8,11 @@ import { createAccount, createOperation } from '@/test/fixtures'
 import { estimateHintWidth } from '@/utils/chart'
 import { formatMoney } from '@/utils/formatters'
 
-function mountHistogram(selectedYear: number, data: FinanceData = {}) {
+function mountHistogram(
+  selectedYear: number,
+  data: FinanceData = {},
+  type: 'income' | 'expense' = 'expense',
+) {
   const pinia = createPinia()
   setActivePinia(pinia)
   const store = useFinanceStore()
@@ -22,7 +26,7 @@ function mountHistogram(selectedYear: number, data: FinanceData = {}) {
   })
 
   const wrapper = mount(ExpenseMonthlyHistogram, {
-    props: { selectedYear },
+    props: { selectedYear, type },
     global: {
       plugins: [pinia],
     },
@@ -39,6 +43,27 @@ function createYearExpense(year: number, monthIndex: number, sum = 300) {
 }
 
 describe('ExpenseMonthlyHistogram', () => {
+  it('shows income by month without mixing in expenses', () => {
+    const { wrapper } = mountHistogram(
+      2025,
+      {
+        Operation: [
+          createOperation({ sum: 300, type: 0, date: new Date(2025, 4, 10, 12).toISOString() }),
+          createOperation({ sum: 1200, type: 0, date: new Date(2025, 10, 10, 12).toISOString() }),
+          createOperation({ sum: 5000, type: 1, date: new Date(2025, 5, 10, 12).toISOString() }),
+        ],
+      },
+      'income',
+    )
+
+    expect(wrapper.find('.monthly-histogram h2').text()).toBe('Доходы за год')
+    expect(wrapper.find('.histogram-chart svg').attributes('aria-label')).toBe('Доходы по месяцам')
+    const sums = wrapper.findAll('.histogram-chart__sum-label')
+    expect(sums[4]?.text()).toBe(formatMoney(300, '₽'))
+    expect(sums[5]?.text()).toBe(formatMoney(0, '₽'))
+    expect(sums[10]?.text()).toBe(formatMoney(1200, '₽'))
+  })
+
   it('emits the month key when a month of a past year is clicked', async () => {
     const selectedYear = new Date().getFullYear() - 1
     const { wrapper } = mountHistogram(selectedYear, {
@@ -113,7 +138,9 @@ describe('ExpenseMonthlyHistogram', () => {
   it('keeps the average hint inside the plot area when every month is equal', () => {
     const year = new Date().getFullYear() - 1
     const { wrapper } = mountHistogram(year, {
-      Operation: Array.from({ length: 12 }, (_, monthIndex) => createYearExpense(year, monthIndex, 100)),
+      Operation: Array.from({ length: 12 }, (_, monthIndex) =>
+        createYearExpense(year, monthIndex, 100),
+      ),
     })
 
     const label = wrapper.find('.histogram-chart__average-label')

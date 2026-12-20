@@ -1,18 +1,24 @@
 <template>
-  <article class="card chart-card monthly-histogram">
+  <article class="card chart-card monthly-histogram" :class="{ 'chart-card--income': isIncome }">
     <header class="card__head">
       <div>
         <p class="eyebrow">По месяцам</p>
-        <h2>Расходы за год</h2>
-        <span>Среднее {{ formatMoney(averageExpense, store.currencySymbol) }}</span>
+        <h2>{{ flowTitle }}</h2>
+        <span>Среднее {{ formatMoney(averageAmount, store.currencySymbol) }}</span>
       </div>
-      <strong class="amount--expense">{{ formatMoney(maxExpense, store.currencySymbol) }}</strong>
+      <strong :class="isIncome ? 'amount--income' : 'amount--expense'">
+        {{ formatMoney(maxAmount, store.currencySymbol) }}
+      </strong>
     </header>
 
-    <p v-if="totalExpense === 0" class="empty-state">За этот год расходов пока нет.</p>
+    <p v-if="totalAmount === 0" class="empty-state">{{ emptyText }}</p>
 
     <div v-else class="histogram-chart">
-      <svg :viewBox="`0 0 ${chartWidth} ${chartHeight}`" role="group" aria-label="Расходы по месяцам">
+      <svg
+        :viewBox="`0 0 ${chartWidth} ${chartHeight}`"
+        role="group"
+        :aria-label="histogramAriaLabel"
+      >
         <line
           class="histogram-chart__baseline"
           :x1="chartPlotLeft"
@@ -59,7 +65,7 @@
           />
           <rect
             class="histogram-chart__bar"
-            :class="{ 'histogram-chart__bar--max': month.index === maxExpenseIndex }"
+            :class="{ 'histogram-chart__bar--max': month.index === maxAmountIndex }"
             :x="getBarX(month.index)"
             :y="getBarY(month.amount)"
             :width="barWidth"
@@ -99,28 +105,35 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useFinanceStore } from '@/stores/finance'
+import type { OperationTypeFilter } from '@/types'
 import { parseMonthKey } from '@/utils/date'
 import type { ChartArea, ChartHintPlacement } from '@/utils/chart'
 import { estimateHintWidth, fitHintInArea } from '@/utils/chart'
 import { formatMoney, formatMonthTitle } from '@/utils/formatters'
 
-type MonthlyExpense = {
+type MonthlyAmount = {
   amount: number
   index: number
   key: string
   label: string
 }
 
-type ChartMonth = MonthlyExpense & {
+type ChartMonth = MonthlyAmount & {
   sumText: string
   sumPlacement: ChartHintPlacement
   compactText: string
   compactPlacement: ChartHintPlacement
 }
 
-const props = defineProps<{
-  selectedYear: number
-}>()
+const props = withDefaults(
+  defineProps<{
+    selectedYear: number
+    type?: OperationTypeFilter
+  }>(),
+  {
+    type: 'expense',
+  },
+)
 
 const emit = defineEmits<{
   selectMonth: [monthKey: string]
@@ -154,10 +167,20 @@ const monthLabels = [
 ]
 const barGapRatio = 0.38
 
+const isIncome = computed(() => props.type === 'income')
+const flowTitle = computed(() => (isIncome.value ? 'Доходы за год' : 'Расходы за год'))
+const histogramAriaLabel = computed(() =>
+  isIncome.value ? 'Доходы по месяцам' : 'Расходы по месяцам',
+)
+const emptyText = computed(() =>
+  isIncome.value ? 'За этот год доходов пока нет.' : 'За этот год расходов пока нет.',
+)
 const currentYear = computed(() => parseMonthKey(store.currentMonthKey).year)
 const currentMonthNumber = computed(() => parseMonthKey(store.currentMonthKey).month)
-const monthlyExpenses = computed<MonthlyExpense[]>(() => {
-  const amounts = store.getMonthlyExpenseTotals(props.selectedYear)
+const monthlyAmounts = computed<MonthlyAmount[]>(() => {
+  const amounts = isIncome.value
+    ? store.getMonthlyIncomeTotals(props.selectedYear)
+    : store.getMonthlyExpenseTotals(props.selectedYear)
 
   return amounts.map((amount, index) => ({
     amount,
@@ -166,14 +189,12 @@ const monthlyExpenses = computed<MonthlyExpense[]>(() => {
     label: monthLabels[index] || String(index + 1),
   }))
 })
-const totalExpense = computed(() =>
-  monthlyExpenses.value.reduce((sum, month) => sum + month.amount, 0),
+const totalAmount = computed(() =>
+  monthlyAmounts.value.reduce((sum, month) => sum + month.amount, 0),
 )
-const maxExpense = computed(() =>
-  Math.max(...monthlyExpenses.value.map((month) => month.amount), 0),
-)
-const maxExpenseIndex = computed(() =>
-  monthlyExpenses.value.findIndex((month) => month.amount === maxExpense.value),
+const maxAmount = computed(() => Math.max(...monthlyAmounts.value.map((month) => month.amount), 0))
+const maxAmountIndex = computed(() =>
+  monthlyAmounts.value.findIndex((month) => month.amount === maxAmount.value),
 )
 const averageMonthCount = computed(() => {
   if (props.selectedYear > currentYear.value) {
@@ -182,15 +203,15 @@ const averageMonthCount = computed(() => {
 
   return props.selectedYear === currentYear.value ? currentMonthNumber.value : 12
 })
-const averageExpense = computed(() =>
-  averageMonthCount.value > 0 ? totalExpense.value / averageMonthCount.value : 0,
+const averageAmount = computed(() =>
+  averageMonthCount.value > 0 ? totalAmount.value / averageMonthCount.value : 0,
 )
-const chartMaxValue = computed(() => Math.max(maxExpense.value, averageExpense.value, 1))
+const chartMaxValue = computed(() => Math.max(maxAmount.value, averageAmount.value, 1))
 const plotWidth = computed(() => chartWidth - chartPlotLeft - chartPlotRight)
 const plotHeight = computed(() => chartHeight - chartPlotTop - chartPlotBottom)
-const monthSlotWidth = computed(() => plotWidth.value / monthlyExpenses.value.length)
+const monthSlotWidth = computed(() => plotWidth.value / monthlyAmounts.value.length)
 const barWidth = computed(() => monthSlotWidth.value * (1 - barGapRatio))
-const averageY = computed(() => getBarY(averageExpense.value))
+const averageY = computed(() => getBarY(averageAmount.value))
 const plotArea = computed<ChartArea>(() => ({
   left: chartPlotLeft,
   right: chartWidth - chartPlotRight,
@@ -205,7 +226,7 @@ const labelArea = computed<ChartArea>(() => ({
   bottom: chartHeight,
 }))
 const chartMonths = computed<ChartMonth[]>(() =>
-  monthlyExpenses.value.map((month) => {
+  monthlyAmounts.value.map((month) => {
     const sumText = formatMoney(month.amount, store.currencySymbol)
     const compactText = formatCompactMoney(month.amount)
     const compactHalfWidth = estimateHintWidth(compactText, compactLabelFontSize) / 2
@@ -238,7 +259,7 @@ const chartMonths = computed<ChartMonth[]>(() =>
   }),
 )
 const averageLabel = computed(() => {
-  const text = `Среднее ${formatMoney(averageExpense.value, store.currencySymbol)}`
+  const text = `Среднее ${formatMoney(averageAmount.value, store.currencySymbol)}`
 
   return {
     text,
@@ -269,8 +290,9 @@ function isMonthSelectable(monthKey: string) {
   return monthKey <= store.currentMonthKey
 }
 
-function getMonthAriaLabel(month: MonthlyExpense) {
-  return `${formatMonthTitle(month.key)}, расходы: ${formatMoney(month.amount, store.currencySymbol)}`
+function getMonthAriaLabel(month: MonthlyAmount) {
+  const flowName = isIncome.value ? 'доходы' : 'расходы'
+  return `${formatMonthTitle(month.key)}, ${flowName}: ${formatMoney(month.amount, store.currencySymbol)}`
 }
 
 function selectMonth(monthKey: string) {

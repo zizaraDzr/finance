@@ -37,6 +37,10 @@ export function readExpensePeriod(value: unknown): ExpensePeriod {
   return readString(value) === 'year' ? 'year' : 'month'
 }
 
+export function readAnalyticsType(value: unknown): OperationTypeFilter {
+  return readOperationType(value)
+}
+
 export function readAnalyticsGranularity(value: unknown): AnalyticsGranularity {
   return readString(value) === 'year' ? 'year' : 'month'
 }

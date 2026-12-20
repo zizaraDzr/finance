@@ -1,13 +1,20 @@
 <template>
-  <section class="analytics-page">
+  <section class="analytics-page" :class="{ 'analytics-page--income': isIncome }">
     <header class="page-head">
       <div class="page-head__text">
         <p class="eyebrow">Аналитика</p>
         <h1>По категориям</h1>
 
         <nav class="analytics-tabs" aria-label="Вид аналитики">
-          <button class="analytics-tabs__item" type="button" @click="openExpenseAnalytics">Расходы</button>
-          <button class="analytics-tabs__item analytics-tabs__item--active" type="button">По категориям</button>
+          <button class="analytics-tabs__item" type="button" @click="openFlowAnalytics('expense')">
+            Расходы
+          </button>
+          <button class="analytics-tabs__item" type="button" @click="openFlowAnalytics('income')">
+            Доходы
+          </button>
+          <button class="analytics-tabs__item analytics-tabs__item--active" type="button">
+            По категориям
+          </button>
         </nav>
       </div>
 
@@ -30,7 +37,7 @@
     </header>
 
     <div v-if="categoryOptions.length === 0" class="card">
-      <p class="empty-state">Категорий с расходами пока нет.</p>
+      <p class="empty-state">{{ emptyText }}</p>
     </div>
 
     <template v-else>
@@ -40,7 +47,7 @@
             <p class="eyebrow">Категория</p>
             <h2>Что анализируем</h2>
           </div>
-          <span class="card__hint">{{ formatOperationsCount(expenseOperations.length) }}</span>
+          <span class="card__hint">{{ formatOperationsCount(flowOperations.length) }}</span>
         </header>
 
         <div class="category-analytics__picker" role="group" aria-label="Категория">
@@ -63,9 +70,11 @@
           <div>
             <p class="eyebrow">Категория</p>
             <h2>{{ selectedCategoryName }}</h2>
-            <span>Расход за всё время</span>
+            <span>{{ flowSummaryLabel }}</span>
           </div>
-          <strong class="amount--expense">{{ formatMoney(summary.total, store.currencySymbol) }}</strong>
+          <strong :class="isIncome ? 'amount--income' : 'amount--expense'">
+            {{ formatMoney(summary.total, store.currencySymbol) }}
+          </strong>
         </header>
 
         <div class="analytics-summary__stats">
@@ -106,7 +115,9 @@
             <div class="expense-breakdown__row">
               <div class="breakdown-title">
                 <strong>{{ row.name }}</strong>
-                <span>{{ lastBucketTitle }}: {{ formatMoney(row.amount, store.currencySymbol) }}</span>
+                <span
+                  >{{ lastBucketTitle }}: {{ formatMoney(row.amount, store.currencySymbol) }}</span
+                >
               </div>
 
               <div class="expense-breakdown__amount">
@@ -142,7 +153,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useFinanceStore } from '@/stores/finance'
-import type { AnalyticsGranularity } from '@/types'
+import type { AnalyticsGranularity, OperationTypeFilter } from '@/types'
 import { buildCategorySeries, summarizeAmounts } from '@/utils/analytics'
 import type { CategorySeries } from '@/utils/analytics'
 import {
@@ -154,7 +165,11 @@ import {
   formatSubcategoryCount,
 } from '@/utils/formatters'
 import { buildCategoryBreakdown } from '@/utils/operations'
-import { readAnalyticsGranularity, readOptionalMonthQuery } from '@/utils/routeQuery'
+import {
+  readAnalyticsGranularity,
+  readAnalyticsType,
+  readOptionalMonthQuery,
+} from '@/utils/routeQuery'
 
 const store = useFinanceStore()
 const route = useRoute()
@@ -167,27 +182,34 @@ const granularityOptions: Array<{ value: AnalyticsGranularity; label: string }> 
 
 const returnMonth = computed(() => readOptionalMonthQuery(route.query.month))
 const granularity = computed(() => readAnalyticsGranularity(route.query.granularity))
+const analyticsType = computed<OperationTypeFilter>(() =>
+  readAnalyticsType(route.query.analyticsType),
+)
+const isIncome = computed(() => analyticsType.value === 'income')
 const isYearly = computed(() => granularity.value === 'year')
 const names = {
   getCategoryName: store.getCategoryName,
   getSubcategory: store.getSubcategory,
 }
 
-const expenseOperations = computed(() => store.validExpenseOperations)
+const flowOperations = computed(() =>
+  isIncome.value ? store.validIncomeOperations : store.validExpenseOperations,
+)
 const categoryOptions = computed(() =>
   buildCategoryBreakdown(
-    expenseOperations.value.filter(operation => isCategoryVisible(operation.categoryID)),
+    flowOperations.value.filter((operation) => isCategoryVisible(operation.categoryID)),
     names,
   ),
 )
 const selectedCategoryKey = computed(() => {
   const requested = typeof route.query.category === 'string' ? route.query.category : ''
-  const matched = categoryOptions.value.find(option => option.key === requested)
+  const matched = categoryOptions.value.find((option) => option.key === requested)
 
   return matched?.key ?? categoryOptions.value[0]?.key ?? null
 })
 const selectedCategoryName = computed(
-  () => categoryOptions.value.find(option => option.key === selectedCategoryKey.value)?.name ?? '',
+  () =>
+    categoryOptions.value.find((option) => option.key === selectedCategoryKey.value)?.name ?? '',
 )
 const series = computed<CategorySeries>(() => {
   if (!selectedCategoryKey.value) {
@@ -195,7 +217,7 @@ const series = computed<CategorySeries>(() => {
   }
 
   return buildCategorySeries(
-    expenseOperations.value,
+    flowOperations.value,
     selectedCategoryKey.value,
     names,
     granularity.value,
@@ -216,10 +238,16 @@ const previousWord = computed(() => (isYearly.value ? 'году' : 'месяцу
 const averageCaption = computed(() => `В среднем в ${bucketWord.value}`)
 const changeCaption = computed(() => `К предыдущему ${previousWord.value}`)
 const previousHint = computed(() => `к предыдущему ${previousWord.value}`)
+const flowSummaryLabel = computed(() =>
+  isIncome.value ? 'Доход за всё время' : 'Расход за всё время',
+)
+const emptyText = computed(() =>
+  isIncome.value ? 'Категорий с доходами пока нет.' : 'Категорий с расходами пока нет.',
+)
 const subcategoryRows = computed(() =>
   series.value.subcategories
-    .filter(subcategory => isSubcategoryVisible(subcategory.subcategoryID))
-    .map(subcategory => {
+    .filter((subcategory) => isSubcategoryVisible(subcategory.subcategoryID))
+    .map((subcategory) => {
       const subcategorySummary = summarizeAmounts(subcategory.amounts)
 
       return {
@@ -230,12 +258,11 @@ const subcategoryRows = computed(() =>
         amount: subcategorySummary.lastAmount,
         change: subcategorySummary.change,
         percentChange: subcategorySummary.percentChange,
-        share:
-          summary.value.total > 0 ? (subcategorySummary.total / summary.value.total) * 100 : 0,
+        share: summary.value.total > 0 ? (subcategorySummary.total / summary.value.total) * 100 : 0,
       }
     }),
 )
-const hasSubcategories = computed(() => subcategoryRows.value.some(row => row.isSubcategory))
+const hasSubcategories = computed(() => subcategoryRows.value.some((row) => row.isSubcategory))
 
 function isCategoryVisible(categoryID: string | null) {
   return Boolean(categoryID) && !store.getCategory(categoryID)?.isDeleted
@@ -260,6 +287,7 @@ function navigate(changes: { category?: string; granularity?: AnalyticsGranulari
       ...(returnMonth.value ? { month: returnMonth.value } : {}),
       category: changes.category ?? selectedCategoryKey.value ?? '',
       granularity: changes.granularity ?? granularity.value,
+      ...(isIncome.value ? { analyticsType: 'income' } : {}),
     },
   })
 }
@@ -272,12 +300,13 @@ function selectGranularity(value: AnalyticsGranularity) {
   navigate({ granularity: value })
 }
 
-function openExpenseAnalytics() {
+function openFlowAnalytics(type: OperationTypeFilter) {
   router.push({
     name: 'expense-analytics',
     query: {
       ...(returnMonth.value ? { month: returnMonth.value } : {}),
       expensePeriod: 'month',
+      ...(type === 'income' ? { analyticsType: 'income' } : {}),
     },
   })
 }

@@ -1,5 +1,5 @@
 <template>
-  <section class="analytics-page">
+  <section class="analytics-page" :class="{ 'analytics-page--income': isIncome }">
     <header class="page-head">
       <div class="page-head__text">
         <p class="eyebrow">Аналитика</p>
@@ -8,7 +8,12 @@
           <h1>{{ selectedPeriodTitle }}</h1>
 
           <div class="month-nav" aria-label="Выбор периода">
-            <button class="month-nav__button" type="button" :aria-label="previousPeriodLabel" @click="selectPreviousMonth">
+            <button
+              class="month-nav__button"
+              type="button"
+              :aria-label="previousPeriodLabel"
+              @click="selectPreviousMonth"
+            >
               <AppIcon name="chevron-left" :size="18" />
             </button>
             <button
@@ -24,8 +29,25 @@
         </div>
 
         <nav class="analytics-tabs" aria-label="Вид аналитики">
-          <button class="analytics-tabs__item analytics-tabs__item--active" type="button">Расходы</button>
-          <button class="analytics-tabs__item" type="button" @click="openCategoryAnalytics">По категориям</button>
+          <button
+            class="analytics-tabs__item"
+            :class="{ 'analytics-tabs__item--active': analyticsType === 'expense' }"
+            type="button"
+            @click="setAnalyticsType('expense')"
+          >
+            Расходы
+          </button>
+          <button
+            class="analytics-tabs__item"
+            :class="{ 'analytics-tabs__item--active': analyticsType === 'income' }"
+            type="button"
+            @click="setAnalyticsType('income')"
+          >
+            Доходы
+          </button>
+          <button class="analytics-tabs__item" type="button" @click="openCategoryAnalytics">
+            По категориям
+          </button>
         </nav>
       </div>
 
@@ -46,20 +68,20 @@
       </div>
     </header>
 
-    <section class="analytics-hero" aria-label="Сводка расходов">
+    <section class="analytics-hero" :aria-label="summaryAriaLabel">
       <div class="analytics-hero__main">
         <p class="eyebrow">{{ analyticsPeriodLabel }}</p>
         <!-- key заставляет iOS Safari перерисовать текст после смены периода/суммы -->
-        <strong :key="`${analyticsPeriod}-${selectedMonthKey}-${totalExpense}`">
-          {{ formatMoney(totalExpense, store.currencySymbol) }}
+        <strong :key="`${analyticsType}-${analyticsPeriod}-${selectedMonthKey}-${totalAmount}`">
+          {{ formatMoney(totalAmount, store.currencySymbol) }}
         </strong>
-        <span>{{ formatOperationsCount(expenseOperations.length) }}</span>
+        <span>{{ formatOperationsCount(flowOperations.length) }}</span>
       </div>
 
       <div class="analytics-hero__aside">
         <div class="analytics-hero__stat">
           <span>В среднем в {{ analyticsPeriod === 'year' ? 'месяц' : 'день' }}</span>
-          <strong>{{ formatMoney(averageExpense, store.currencySymbol) }}</strong>
+          <strong>{{ formatMoney(averageAmount, store.currencySymbol) }}</strong>
         </div>
         <div class="analytics-hero__stat">
           <span>Самая крупная категория</span>
@@ -73,16 +95,22 @@
         <header class="card__head">
           <div>
             <p class="eyebrow">Структура</p>
-            <h2>Расходы по категориям</h2>
-            <span>{{ formatOperationsCount(expenseOperations.length) }}</span>
+            <h2>{{ categoryBreakdownTitle }}</h2>
+            <span>{{ formatOperationsCount(flowOperations.length) }}</span>
           </div>
-          <strong class="amount--expense">{{ formatMoney(totalExpense, store.currencySymbol) }}</strong>
+          <strong :class="isIncome ? 'amount--income' : 'amount--expense'">
+            {{ formatMoney(totalAmount, store.currencySymbol) }}
+          </strong>
         </header>
 
-        <p v-if="expenseGroups.length === 0" class="empty-state">За этот период расходов пока нет.</p>
+        <p v-if="categoryGroups.length === 0" class="empty-state">{{ emptyText }}</p>
 
         <div v-else class="expense-breakdown">
-          <section v-for="category in visibleExpenseGroups" :key="category.key" class="expense-breakdown__group">
+          <section
+            v-for="category in visibleCategoryGroups"
+            :key="category.key"
+            class="expense-breakdown__group"
+          >
             <button
               class="expense-breakdown__toggle"
               type="button"
@@ -90,7 +118,9 @@
               :aria-expanded="isCategoryOpen(category.key)"
               @click="toggleCategory(category.key)"
             >
-              <span class="breakdown-icon" aria-hidden="true">{{ store.getCategory(category.key)?.icon || '•' }}</span>
+              <span class="breakdown-icon" aria-hidden="true">{{
+                store.getCategory(category.key)?.icon || '•'
+              }}</span>
 
               <span class="breakdown-title">
                 <strong>{{ category.name }}</strong>
@@ -102,7 +132,11 @@
                 <span>{{ formatPercent(category.percent) }}</span>
               </span>
 
-              <span class="accordion-chevron" :class="{ 'accordion-chevron--open': isCategoryOpen(category.key) }" aria-hidden="true">
+              <span
+                class="accordion-chevron"
+                :class="{ 'accordion-chevron--open': isCategoryOpen(category.key) }"
+                aria-hidden="true"
+              >
                 ›
               </span>
             </button>
@@ -112,15 +146,31 @@
             </div>
 
             <div v-if="isCategoryOpen(category.key)" class="expense-subcategories">
-              <article v-for="subcategory in category.subcategories" :key="subcategory.key"
-                class="expense-subcategories__item">
-                <button class="expense-subcategories__toggle" type="button"
-                  :class="{ 'expense-subcategories__toggle--open': isSubcategoryOpen(category.key, subcategory.key) }"
+              <article
+                v-for="subcategory in category.subcategories"
+                :key="subcategory.key"
+                class="expense-subcategories__item"
+              >
+                <button
+                  class="expense-subcategories__toggle"
+                  type="button"
+                  :class="{
+                    'expense-subcategories__toggle--open': isSubcategoryOpen(
+                      category.key,
+                      subcategory.key,
+                    ),
+                  }"
                   :aria-expanded="isSubcategoryOpen(category.key, subcategory.key)"
                   :aria-label="`${isSubcategoryOpen(category.key, subcategory.key) ? 'Скрыть' : 'Показать'} операции: ${subcategory.name}`"
-                  @click="toggleSubcategory(category.key, subcategory.key)">
-                  <span class="accordion-chevron accordion-chevron--small"
-                    :class="{ 'accordion-chevron--open': isSubcategoryOpen(category.key, subcategory.key) }" aria-hidden="true">
+                  @click="toggleSubcategory(category.key, subcategory.key)"
+                >
+                  <span
+                    class="accordion-chevron accordion-chevron--small"
+                    :class="{
+                      'accordion-chevron--open': isSubcategoryOpen(category.key, subcategory.key),
+                    }"
+                    aria-hidden="true"
+                  >
                     ›
                   </span>
 
@@ -139,8 +189,10 @@
                   <span :style="{ width: `${subcategory.percent}%` }"></span>
                 </div>
 
-                <ul v-if="isSubcategoryOpen(category.key, subcategory.key)"
-                  class="operation-list operation-list--compact expense-subcategories__operations">
+                <ul
+                  v-if="isSubcategoryOpen(category.key, subcategory.key)"
+                  class="operation-list operation-list--compact expense-subcategories__operations"
+                >
                   <OperationListItem
                     v-for="operation in subcategory.operations"
                     :key="operation.id"
@@ -156,17 +208,29 @@
             </div>
           </section>
 
-          <button v-if="hiddenExpenseGroupsCount > 0" class="load-more-button" type="button"
-            @click="showAllExpenseGroups">
+          <button
+            v-if="hiddenCategoryGroupsCount > 0"
+            class="load-more-button"
+            type="button"
+            @click="showAllCategoryGroups"
+          >
             Показать больше
           </button>
         </div>
       </article>
 
       <div class="analytics-charts">
-        <ExpenseMonthlyHistogram v-if="analyticsPeriod === 'year'" :selected-year="selectedYear"
-          @select-month="openMonthAnalytics" />
-        <ExpenseTrendChart :period="analyticsPeriod" :selected-month-key="selectedMonthKey" />
+        <ExpenseMonthlyHistogram
+          v-if="analyticsPeriod === 'year'"
+          :selected-year="selectedYear"
+          :type="analyticsType"
+          @select-month="openMonthAnalytics"
+        />
+        <ExpenseTrendChart
+          :period="analyticsPeriod"
+          :type="analyticsType"
+          :selected-month-key="selectedMonthKey"
+        />
       </div>
     </section>
   </section>
@@ -181,7 +245,7 @@ import ExpenseTrendChart from '@/components/ExpenseTrendChart.vue'
 import OperationListItem from '@/components/OperationListItem.vue'
 import { useLoadMore } from '@/composables/useLoadMore'
 import { useFinanceStore } from '@/stores/finance'
-import type { ExpensePeriod, Operation } from '@/types'
+import type { ExpensePeriod, Operation, OperationTypeFilter } from '@/types'
 import { toggleSetMember } from '@/utils/collections'
 import { createMonthKey, parseMonthKey, shiftMonthKey } from '@/utils/date'
 import {
@@ -192,9 +256,9 @@ import {
   formatPercent,
 } from '@/utils/formatters'
 import { buildCategoryBreakdown, sortOperationsByDateDesc } from '@/utils/operations'
-import { readExpensePeriod, readMonthQuery } from '@/utils/routeQuery'
+import { readAnalyticsType, readExpensePeriod, readMonthQuery } from '@/utils/routeQuery'
 
-type ExpenseAmountGroup = {
+type AnalyticsAmountGroup = {
   key: string
   name: string
   amount: number
@@ -202,20 +266,24 @@ type ExpenseAmountGroup = {
   percent: number
 }
 
-type ExpenseSubcategoryGroup = ExpenseAmountGroup & {
+type AnalyticsSubcategoryGroup = AnalyticsAmountGroup & {
   operations: Operation[]
 }
 
-type ExpenseCategoryGroup = ExpenseAmountGroup & {
-  subcategories: ExpenseSubcategoryGroup[]
+type AnalyticsCategoryGroup = AnalyticsAmountGroup & {
+  subcategories: AnalyticsSubcategoryGroup[]
 }
 
 const store = useFinanceStore()
 const route = useRoute()
 const router = useRouter()
+const analyticsType = computed<OperationTypeFilter>(() =>
+  readAnalyticsType(route.query.analyticsType),
+)
+const isIncome = computed(() => analyticsType.value === 'income')
 const openedCategories = ref(new Set<string>())
 const openedSubcategories = ref(new Set<string>())
-const expenseGroupsPreviewCount = 5
+const categoryGroupsPreviewCount = 5
 
 const analyticsPeriodOptions: Array<{ value: ExpensePeriod; label: string }> = [
   { value: 'month', label: 'Месяц' },
@@ -245,9 +313,10 @@ const nextPeriodKey = computed(() => {
   }
 
   const nextYear = selectedYear.value + 1
-  const nextMonth = nextYear === currentYear.value
-    ? Math.min(selectedMonthNumber.value, currentMonthNumber.value)
-    : selectedMonthNumber.value
+  const nextMonth =
+    nextYear === currentYear.value
+      ? Math.min(selectedMonthNumber.value, currentMonthNumber.value)
+      : selectedMonthNumber.value
 
   return createMonthKey(nextYear, nextMonth)
 })
@@ -256,8 +325,16 @@ const hasNextPeriod = computed(() =>
     ? selectedYear.value < currentYear.value
     : nextMonthKey.value <= store.currentMonthKey,
 )
-const analyticsPeriodLabel = computed(() =>
-  analyticsPeriod.value === 'month' ? 'Расход за месяц' : 'Расход за год',
+const analyticsPeriodLabel = computed(() => {
+  const flowName = isIncome.value ? 'Доход' : 'Расход'
+  return analyticsPeriod.value === 'month' ? `${flowName} за месяц` : `${flowName} за год`
+})
+const summaryAriaLabel = computed(() => (isIncome.value ? 'Сводка доходов' : 'Сводка расходов'))
+const categoryBreakdownTitle = computed(() =>
+  isIncome.value ? 'Доходы по категориям' : 'Расходы по категориям',
+)
+const emptyText = computed(() =>
+  isIncome.value ? 'За этот период доходов пока нет.' : 'За этот период расходов пока нет.',
 )
 const previousPeriodLabel = computed(() =>
   analyticsPeriod.value === 'year' ? 'Предыдущий год' : 'Предыдущий месяц',
@@ -266,38 +343,50 @@ const nextPeriodLabel = computed(() =>
   analyticsPeriod.value === 'year' ? 'Следующий год' : 'Следующий месяц',
 )
 
-const expenseOperations = computed(() =>
-  analyticsPeriod.value === 'year'
-    ? store.getExpenseOperationsInYear(selectedYear.value)
-    : store.getExpenseOperationsInMonth(selectedMonthKey.value),
+const flowOperations = computed(() => {
+  if (analyticsPeriod.value === 'year') {
+    return isIncome.value
+      ? store.getIncomeOperationsInYear(selectedYear.value)
+      : store.getExpenseOperationsInYear(selectedYear.value)
+  }
+
+  return isIncome.value
+    ? store.getIncomeOperationsInMonth(selectedMonthKey.value)
+    : store.getExpenseOperationsInMonth(selectedMonthKey.value)
+})
+const totalAmount = computed(() =>
+  flowOperations.value.reduce((sum, operation) => sum + operation.sum, 0),
 )
-const totalExpense = computed(() => expenseOperations.value.reduce((sum, operation) => sum + operation.sum, 0))
-const averageExpense = computed(() => {
+const averageAmount = computed(() => {
   if (analyticsPeriod.value === 'year') {
     const months = selectedYear.value === currentYear.value ? currentMonthNumber.value : 12
-    return months > 0 ? totalExpense.value / months : 0
+    return months > 0 ? totalAmount.value / months : 0
   }
 
   // Average per calendar day that has already passed in the selected month.
-  const days = selectedMonthKey.value === store.currentMonthKey
-    ? new Date().getDate()
-    : new Date(selectedYear.value, selectedMonthNumber.value, 0).getDate()
+  const days =
+    selectedMonthKey.value === store.currentMonthKey
+      ? new Date().getDate()
+      : new Date(selectedYear.value, selectedMonthNumber.value, 0).getDate()
 
-  return days > 0 ? totalExpense.value / days : 0
+  return days > 0 ? totalAmount.value / days : 0
 })
-const expenseGroups = computed(() => buildExpenseGroups(expenseOperations.value, totalExpense.value))
-const topCategoryName = computed(() => expenseGroups.value[0]?.name ?? '—')
+const categoryGroups = computed(() => buildCategoryGroups(flowOperations.value, totalAmount.value))
+const topCategoryName = computed(() => categoryGroups.value[0]?.name ?? '—')
 const {
-  visibleItems: visibleExpenseGroups,
-  hiddenCount: hiddenExpenseGroupsCount,
-  showAll: showAllExpenseGroups,
-  reset: resetExpenseGroupsVisibility,
-} = useLoadMore(() => expenseGroups.value, () => expenseGroupsPreviewCount)
+  visibleItems: visibleCategoryGroups,
+  hiddenCount: hiddenCategoryGroupsCount,
+  showAll: showAllCategoryGroups,
+  reset: resetCategoryGroupsVisibility,
+} = useLoadMore(
+  () => categoryGroups.value,
+  () => categoryGroupsPreviewCount,
+)
 
-watch([selectedMonthKey, analyticsPeriod], () => {
+watch([selectedMonthKey, analyticsPeriod, analyticsType], () => {
   openedCategories.value = new Set()
   openedSubcategories.value = new Set()
-  resetExpenseGroupsVisibility()
+  resetCategoryGroupsVisibility()
 })
 
 function selectPreviousMonth() {
@@ -311,31 +400,45 @@ function selectNextMonth() {
 function setSelectedMonth(month: string) {
   router.push({
     name: 'expense-analytics',
-    query: {
-      month,
-      expensePeriod: analyticsPeriod.value,
-    },
+    query: createAnalyticsQuery(month, analyticsPeriod.value),
   })
 }
 
 function openMonthAnalytics(month: string) {
   router.push({
     name: 'expense-analytics',
-    query: {
-      month,
-      expensePeriod: 'month',
-    },
+    query: createAnalyticsQuery(month, 'month'),
   })
 }
 
 function setAnalyticsPeriod(period: ExpensePeriod) {
   router.push({
     name: 'expense-analytics',
-    query: {
-      month: selectedMonthKey.value,
-      expensePeriod: period,
-    },
+    query: createAnalyticsQuery(selectedMonthKey.value, period),
   })
+}
+
+function setAnalyticsType(type: OperationTypeFilter) {
+  if (type === analyticsType.value) {
+    return
+  }
+
+  router.push({
+    name: 'expense-analytics',
+    query: createAnalyticsQuery(selectedMonthKey.value, analyticsPeriod.value, type),
+  })
+}
+
+function createAnalyticsQuery(
+  month: string,
+  period: ExpensePeriod,
+  type: OperationTypeFilter = analyticsType.value,
+) {
+  return {
+    month,
+    expensePeriod: period,
+    ...(type === 'income' ? { analyticsType: 'income' } : {}),
+  }
 }
 
 function openCategoryAnalytics() {
@@ -344,6 +447,7 @@ function openCategoryAnalytics() {
     query: {
       month: selectedMonthKey.value,
       granularity: analyticsPeriod.value === 'year' ? 'year' : 'month',
+      ...(isIncome.value ? { analyticsType: 'income' } : {}),
     },
   })
 }
@@ -371,24 +475,27 @@ function getSubcategoryToggleKey(categoryKey: string, subcategoryKey: string) {
   return `${categoryKey}:${subcategoryKey}`
 }
 
-function buildExpenseGroups(operations: Operation[], total: number): ExpenseCategoryGroup[] {
+function buildCategoryGroups(operations: Operation[], total: number): AnalyticsCategoryGroup[] {
   return buildCategoryBreakdown(operations, {
     getCategoryName: store.getCategoryName,
     getSubcategory: store.getSubcategory,
   })
-    .map(category => ({
+    .map((category) => ({
       key: category.key,
       name: category.name,
-      amount: category.expense,
+      amount: isIncome.value ? category.income : category.expense,
       count: category.count,
-      percent: getSharePercent(category.expense, total),
+      percent: getSharePercent(isIncome.value ? category.income : category.expense, total),
       subcategories: category.subcategories
-        .map(subcategory => ({
+        .map((subcategory) => ({
           key: subcategory.key,
           name: subcategory.name,
-          amount: subcategory.expense,
+          amount: isIncome.value ? subcategory.income : subcategory.expense,
           count: subcategory.count,
-          percent: getSharePercent(subcategory.expense, total),
+          percent: getSharePercent(
+            isIncome.value ? subcategory.income : subcategory.expense,
+            total,
+          ),
           operations: sortOperationsByDateDesc(subcategory.operations),
         }))
         .sort((first, second) => second.amount - first.amount),
