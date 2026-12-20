@@ -8,7 +8,12 @@
           <h1>{{ selectedMonthTitle }}</h1>
 
           <div class="month-nav" aria-label="Выбор месяца">
-            <button class="month-nav__button" type="button" aria-label="Предыдущий месяц" @click="selectPreviousMonth">
+            <button
+              class="month-nav__button"
+              type="button"
+              aria-label="Предыдущий месяц"
+              @click="selectPreviousMonth"
+            >
               <AppIcon name="chevron-left" :size="18" />
             </button>
             <button
@@ -26,7 +31,9 @@
         <div class="page-head__links">
           <button class="text-link" type="button" @click="openCategoriesPage">Категории</button>
           <span class="text-link__dot" aria-hidden="true">·</span>
-          <button class="text-link" type="button" @click="openExpenseAnalyticsPage">Аналитика</button>
+          <button class="text-link" type="button" @click="openExpenseAnalyticsPage">
+            Аналитика
+          </button>
         </div>
       </div>
 
@@ -53,9 +60,9 @@
     <section class="hero" aria-label="Итоги месяца">
       <div class="hero__body">
         <div class="hero__main">
-          <p class="hero__label">Баланс месяца</p>
-          <strong class="hero__amount" :class="{ 'hero__amount--negative': monthBalance < 0 }">
-            {{ formatMoney(monthBalance, store.currencySymbol) }}
+          <p class="hero__label">Расходы</p>
+          <strong class="hero__amount">
+            {{ formatMoney(currentMonth.expense, store.currencySymbol) }}
           </strong>
           <p class="hero__note">{{ heroNote }}</p>
         </div>
@@ -66,8 +73,10 @@
             <strong>{{ formatMoney(currentMonth.income, store.currencySymbol) }}</strong>
           </div>
           <div class="hero-stat">
-            <span>Расходы</span>
-            <strong>{{ formatMoney(currentMonth.expense, store.currencySymbol) }}</strong>
+            <span>Баланс месяца</span>
+            <strong :class="{ 'hero__amount--negative': monthBalance < 0 }">
+              {{ formatMoney(monthBalance, store.currencySymbol) }}
+            </strong>
           </div>
           <div class="hero-stat">
             <span>Норма сбережений</span>
@@ -94,7 +103,9 @@
               <p class="eyebrow">Движение</p>
               <h2>Последние операции</h2>
             </div>
-            <button class="text-link" type="button" @click="openOperationsPage">Все операции</button>
+            <button class="text-link" type="button" @click="openOperationsPage">
+              Все операции
+            </button>
           </header>
 
           <p v-if="recentOperations.length === 0" class="empty-state">
@@ -108,7 +119,11 @@
               :operation="operation"
               :icon="store.getCategory(operation.categoryID)?.icon"
               :title="store.getCategoryName(operation.categoryID)"
-              :subtitle="operation.subcategoryID ? store.getSubcategory(operation.subcategoryID)?.name : undefined"
+              :subtitle="
+                operation.subcategoryID
+                  ? store.getSubcategory(operation.subcategoryID)?.name
+                  : undefined
+              "
               :time-label="formatDate(operation.date)"
               :amount-label="formatMoney(operation.sum, store.currencySymbol)"
             />
@@ -123,7 +138,9 @@
               <p class="eyebrow">Структура</p>
               <h2>Куда уходят деньги</h2>
             </div>
-            <button class="text-link" type="button" @click="openExpenseAnalyticsPage">Подробнее</button>
+            <button class="text-link" type="button" @click="openExpenseAnalyticsPage">
+              Подробнее
+            </button>
           </header>
 
           <p v-if="topCategories.length === 0" class="empty-state">
@@ -161,11 +178,15 @@
           <dl class="recap">
             <div>
               <dt>Доходы</dt>
-              <dd class="amount--income">{{ formatMoney(previousMonth.income, store.currencySymbol) }}</dd>
+              <dd class="amount--income">
+                {{ formatMoney(previousMonth.income, store.currencySymbol) }}
+              </dd>
             </div>
             <div>
               <dt>Расходы</dt>
-              <dd class="amount--expense">{{ formatMoney(previousMonth.expense, store.currencySymbol) }}</dd>
+              <dd class="amount--expense">
+                {{ formatMoney(previousMonth.expense, store.currencySymbol) }}
+              </dd>
             </div>
             <div>
               <dt>Баланс</dt>
@@ -218,7 +239,9 @@ const selectedMonthTitle = computed(() => formatMonthTitle(selectedMonthKey.valu
 const previousMonthTitle = computed(() => formatMonthTitle(previousMonthKey.value))
 const hasNextMonth = computed(() => selectedMonthKey.value < store.currentMonthKey)
 const savingsRate = computed(() =>
-  currentMonth.value.income > 0 ? Math.round((monthBalance.value / currentMonth.value.income) * 100) : 0,
+  currentMonth.value.income > 0
+    ? Math.round((monthBalance.value / currentMonth.value.income) * 100)
+    : 0,
 )
 const savingsRateLabel = computed(() =>
   currentMonth.value.income > 0 ? `${savingsRate.value}%` : '—',
@@ -267,7 +290,7 @@ const topCategories = computed(() => {
     getSubcategory: store.getSubcategory,
   })
     .slice(0, 5)
-    .map(category => ({
+    .map((category) => ({
       id: category.key,
       name: category.name,
       icon: store.getCategory(category.key)?.icon,
@@ -388,7 +411,10 @@ async function syncData() {
 }
 
 function describeSyncError(error: unknown) {
-  if (error instanceof DOMException && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+  if (
+    error instanceof DOMException &&
+    (error.name === 'TimeoutError' || error.name === 'AbortError')
+  ) {
     return 'Нет связи с сервером'
   }
 
